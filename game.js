@@ -38,10 +38,12 @@ const GAME_STATES = {
 };
 
 const LANDMARKS = [
-  { id: "shrine", name: "Ancient Shrine", x: 480, y: 150, radius: 42, color: "#f59e0b" },
+  { id: "statue", name: "Ancient Statue", x: 480, y: 148, radius: 42, color: "#f59e0b" },
   { id: "fountain", name: "Old Fountain", x: 480, y: 335, radius: 46, color: "#38bdf8" },
-  { id: "tower", name: "Watchtower", x: 165, y: 185, radius: 38, color: "#a78bfa" },
-  { id: "arch", name: "Stone Arch", x: 790, y: 185, radius: 40, color: "#34d399" },
+  { id: "pillars", name: "Stone Pillars", x: 270, y: 335, radius: 40, color: "#cbd5e1" },
+  { id: "foundations", name: "Ruined Foundations", x: 480, y: 495, radius: 42, color: "#a3e635" },
+  { id: "tree", name: "Sacred Tree", x: 165, y: 180, radius: 40, color: "#4ade80" },
+  { id: "mountains", name: "Twin Mountains", x: 790, y: 180, radius: 44, color: "#93c5fd" },
   { id: "sundial", name: "Sun Dial", x: 195, y: 470, radius: 34, color: "#fbbf24" },
   { id: "obelisk", name: "Rune Obelisk", x: 775, y: 465, radius: 34, color: "#f472b6" },
 ];
@@ -660,18 +662,158 @@ function drawLandmarks(time) {
     ctx.arc(lm.x, lm.y, lm.radius + (isNear ? pulse * 5 : 0), 0, Math.PI * 2);
     ctx.stroke();
 
-    if (lm.id === "shrine") {
-      // Ancient Shrine: stepped platform + glowing crystal
-      ctx.fillStyle = "#57534e";
-      ctx.fillRect(lm.x - 32, lm.y - 26, 64, 52);
-      ctx.fillStyle = "#78716c";
-      ctx.fillRect(lm.x - 24, lm.y - 18, 48, 36);
-      ctx.fillStyle = "#f59e0b";
+    if (lm.id === "statue") {
+      // Ancient Statue: stepped plinth + carved guardian with glowing halo
+      ctx.fillStyle = "rgba(0,0,0,0.3)";
       ctx.beginPath();
-      ctx.moveTo(lm.x, lm.y - 14);
-      ctx.lineTo(lm.x + 12, lm.y);
-      ctx.lineTo(lm.x, lm.y + 14);
-      ctx.lineTo(lm.x - 12, lm.y);
+      ctx.ellipse(lm.x + 3, lm.y + 18, 28, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#57534e";
+      ctx.fillRect(lm.x - 26, lm.y + 4, 52, 18);
+      ctx.fillStyle = "#78716c";
+      ctx.fillRect(lm.x - 20, lm.y - 4, 40, 14);
+      // Guardian body & head
+      ctx.fillStyle = "#d6d3d1";
+      ctx.fillRect(lm.x - 10, lm.y - 22, 20, 22);
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y - 28, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Staff & golden emblem
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(lm.x + 15, lm.y + 4);
+      ctx.lineTo(lm.x + 15, lm.y - 28);
+      ctx.stroke();
+      ctx.fillStyle = "#fbbf24";
+      ctx.beginPath();
+      ctx.arc(lm.x + 15, lm.y - 30, 4 + pulse * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (lm.id === "pillars") {
+      // Stone Pillars: cluster of 3 fluted ancient columns (one broken)
+      const cols = [
+        { dx: -16, dy: 4, h: 30, w: 12 },
+        { dx: 0, dy: -6, h: 38, w: 14 },
+        { dx: 16, dy: 6, h: 18, w: 12 },
+      ];
+      for (const c of cols) {
+        const px = lm.x + c.dx;
+        const py = lm.y + c.dy;
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        ctx.beginPath();
+        ctx.ellipse(px + 3, py + 8, c.w * 0.7, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillRect(px - c.w / 2, py - c.h + 8, c.w, c.h);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillRect(px - c.w / 2 - 2, py - c.h + 5, c.w + 4, 6);
+        ctx.fillStyle = "#64748b";
+        ctx.fillRect(px - c.w / 2 - 2, py + 4, c.w + 4, 6);
+      }
+      // Moss accent
+      ctx.fillStyle = "rgba(101, 163, 13, 0.55)";
+      ctx.beginPath();
+      ctx.arc(lm.x + 16, lm.y - 3, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (lm.id === "foundations") {
+      // Ruined Foundations: sunken stone floor with cracked tiles & corner blocks
+      ctx.fillStyle = "#44403c";
+      ctx.fillRect(lm.x - 34, lm.y - 22, 68, 44);
+      ctx.strokeStyle = "#a8a29e";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(lm.x - 32, lm.y - 20, 64, 40);
+      // Grid tiles
+      ctx.strokeStyle = "rgba(214, 211, 209, 0.35)";
+      ctx.lineWidth = 1;
+      for (let gx = -16; gx <= 16; gx += 16) {
+        ctx.beginPath();
+        ctx.moveTo(lm.x + gx, lm.y - 20);
+        ctx.lineTo(lm.x + gx, lm.y + 20);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(lm.x - 32, lm.y);
+      ctx.lineTo(lm.x + 32, lm.y);
+      ctx.stroke();
+      // Glowing center rune
+      ctx.fillStyle = "#a3e635";
+      ctx.globalAlpha = 0.5 + pulse * 0.4;
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      // Corner stones
+      ctx.fillStyle = "#78716c";
+      ctx.fillRect(lm.x - 36, lm.y - 24, 10, 10);
+      ctx.fillRect(lm.x + 26, lm.y - 24, 10, 10);
+      ctx.fillRect(lm.x - 36, lm.y + 14, 10, 10);
+      ctx.fillRect(lm.x + 26, lm.y + 14, 10, 10);
+    } else if (lm.id === "tree") {
+      // Sacred Tree: gnarled trunk + lush layered canopy + golden blossoms
+      ctx.fillStyle = "rgba(0,0,0,0.3)";
+      ctx.beginPath();
+      ctx.ellipse(lm.x + 4, lm.y + 16, 30, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#5c3d2e";
+      ctx.fillRect(lm.x - 8, lm.y - 2, 16, 22);
+      ctx.fillStyle = "#166534";
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y - 10, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#22c55e";
+      ctx.beginPath();
+      ctx.arc(lm.x - 10, lm.y - 14, 16, 0, Math.PI * 2);
+      ctx.arc(lm.x + 11, lm.y - 12, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#86efac";
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y - 20, 12, 0, Math.PI * 2);
+      ctx.fill();
+      // Glowing blossoms
+      ctx.fillStyle = "#fde047";
+      for (const [bx, by] of [[-12, -8], [10, -16], [0, -24], [14, -4]]) {
+        ctx.beginPath();
+        ctx.arc(lm.x + bx, lm.y + by, 2.5 + pulse * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (lm.id === "mountains") {
+      // Twin Mountains: rocky ridge with snow-capped peaks
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.beginPath();
+      ctx.ellipse(lm.x, lm.y + 18, 38, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Back peak
+      ctx.fillStyle = "#475569";
+      ctx.beginPath();
+      ctx.moveTo(lm.x - 6, lm.y + 18);
+      ctx.lineTo(lm.x + 14, lm.y - 26);
+      ctx.lineTo(lm.x + 36, lm.y + 18);
+      ctx.closePath();
+      ctx.fill();
+      // Back snow cap
+      ctx.fillStyle = "#e2e8f0";
+      ctx.beginPath();
+      ctx.moveTo(lm.x + 14, lm.y - 26);
+      ctx.lineTo(lm.x + 6, lm.y - 10);
+      ctx.lineTo(lm.x + 14, lm.y - 13);
+      ctx.lineTo(lm.x + 22, lm.y - 10);
+      ctx.closePath();
+      ctx.fill();
+      // Front main peak
+      ctx.fillStyle = "#64748b";
+      ctx.beginPath();
+      ctx.moveTo(lm.x - 36, lm.y + 18);
+      ctx.lineTo(lm.x - 8, lm.y - 30);
+      ctx.lineTo(lm.x + 20, lm.y + 18);
+      ctx.closePath();
+      ctx.fill();
+      // Front snow cap
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath();
+      ctx.moveTo(lm.x - 8, lm.y - 30);
+      ctx.lineTo(lm.x - 17, lm.y - 12);
+      ctx.lineTo(lm.x - 8, lm.y - 16);
+      ctx.lineTo(lm.x + 1, lm.y - 12);
       ctx.closePath();
       ctx.fill();
     } else if (lm.id === "fountain") {
