@@ -195,8 +195,35 @@ const gameState = {
   landmarks: LANDMARKS,
 };
 
+const LANDMARK_SLOTS = [
+  { x: 800, y: 170 },
+  { x: 800, y: 550 },
+  { x: 470, y: 550 },
+  { x: 800, y: 920 },
+  { x: 185, y: 210 },
+  { x: 1410, y: 195 },
+  { x: 210, y: 890 },
+  { x: 1390, y: 890 },
+  { x: 350, y: 260 },
+  { x: 1240, y: 760 },
+  { x: 1130, y: 310 },
+  { x: 440, y: 810 },
+  { x: 1120, y: 550 },
+  { x: 210, y: 550 },
+];
+
+function randomizeLandmarkPositions() {
+  const slots = [...LANDMARK_SLOTS];
+  for (let i = slots.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [slots[i], slots[j]] = [slots[j], slots[i]];
+  }
+  for (let i = 0; i < LANDMARKS.length; i++) {
+    LANDMARKS[i].x = slots[i].x;
+    LANDMARKS[i].y = slots[i].y;
+  }
+}
 function pickNextTarget() {
-  const remaining = LANDMARKS.filter((lm) => !gameState.foundLandmarks.has(lm.id));
   if (remaining.length === 0) {
     // Round complete: advance level and start a new memorize phase
     gameState.level += 1;
@@ -324,6 +351,7 @@ function submitRecallAttempt(gx, gy) {
 }
 
 function resetGame() {
+  randomizeLandmarkPositions();
   gameState.phase = GAME_STATES.MEMORIZE;
   gameState.score = 0;
   gameState.level = 1;
