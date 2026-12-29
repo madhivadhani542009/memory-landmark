@@ -134,7 +134,8 @@ const gameState = {
   visibilityDuration: 8,
   visibilityTimer: 8,
   landmarkAlpha: 1,
-  targetLandmark: null,
+  targetSequence: [], // [firstLandmark, secondLandmark]
+  sequenceIndex: 0,
   foundLandmarks: new Set(),
   feedback: null, // { text, color, timer, x, y }
   selectionRings: [], // { x, y, color, timer, duration, isCorrect }
@@ -173,22 +174,43 @@ function pickNextTarget() {
       x: GAME_WIDTH / 2,
       y: GAME_HEIGHT / 2 - 40,
     };
-    gameState.targetLandmark = null;
+    gameState.targetSequence = [];
+    gameState.sequenceIndex = 0;
     return;
   }
-  const idx = Math.floor(Math.random() * remaining.length);
-  gameState.targetLandmark = remaining[idx];
+
+  // Pick a 2-step sequence from remaining landmarks
+  const pool = [...remaining];
+  const firstIdx = Math.floor(Math.random() * pool.length);
+  const first = pool.splice(firstIdx, 1)[0];
+
+  if (pool.length > 0) {
+    const secondIdx = Math.floor(Math.random() * pool.length);
+    const second = pool[secondIdx];
+    gameState.targetSequence = [first, second];
+  } else {
+    gameState.targetSequence = [first];
+  }
+  gameState.sequenceIndex = 0;
 }
 
 function submitRecallAttempt(gx, gy) {
-  if (gameState.phase !== GAME_STATES.PLAYING || !gameState.targetLandmark) return;
+  if (
+    gameState.phase !== GAME_STATES.PLAYING ||
+    gameState.targetSequence.length === 0
+  ) {
+    return;
+  }
 
-  const target = gameState.targetLandmark;
+  const target = gameState.targetSequence[gameState.sequenceIndex];
   const dist = Math.hypot(gx - target.x, gy - target.y);
 
   if (dist <= target.radius + 28) {
     const accuracyBonus = Math.max(0, Math.round((target.radius + 28 - dist) * 2));
-    const points = 100 + accuracyBonus;
+    const isFinalStep = gameState.sequenceIndex === gameState.targetSequence.length - 1;
+    const sequenceBonus = isFinalStep && gameState.targetSequence.length === 2 ? 150 : 0;
+    const points = 100 + accuracyBonus + sequenceBonus;
+
     gameState.score += points;
     if (gameState.score > gameState.highScore) {
       gameState.highScore = gameState.score;
@@ -202,14 +224,27 @@ function submitRecallAttempt(gx, gy) {
       duration: 0.7,
       isCorrect: true,
     });
-    gameState.feedback = {
-      text: `Found ${target.name}! +${points}`,
-      color: "#4ade80",
-      timer: 1.4,
-      x: target.x,
-      y: target.y - 44,
-    };
-    pickNextTarget();
+
+    if (!isFinalStep) {
+      gameState.sequenceIndex += 1;
+      const nextTarget = gameState.targetSequence[gameState.sequenceIndex];
+      gameState.feedback = {
+        text: `Step 1/2: ${target.name}! Next: ${nextTarget.name}`,
+        color: "#4ade80",
+        timer: 1.6,
+        x: target.x,
+        y: target.y - 44,
+      };
+    } else {
+      gameState.feedback = {
+        text: `Sequence Complete! +${points}`,
+        color: "#4ade80",
+        timer: 1.5,
+        x: target.x,
+        y: target.y - 44,
+      };
+      pickNextTarget();
+    }
   } else {
     gameState.lives -= 1;
     gameState.selectionRings.push({
@@ -243,7 +278,8 @@ function resetGame() {
   gameState.visibilityDuration = 8;
   gameState.visibilityTimer = gameState.visibilityDuration;
   gameState.landmarkAlpha = 1;
-  gameState.targetLandmark = null;
+  gameState.targetSequence = [];
+  gameState.sequenceIndex = 0;
   gameState.foundLandmarks.clear();
   gameState.feedback = null;
   gameState.selectionRings = [];
@@ -1324,9 +1360,14 @@ function drawHUD() {
     if (gameState.landmarkAlpha > 0.05) {
       ctx.fillStyle = "#f59e0b";
       ctx.fillText("Landmarks Fading...", 435, 20);
-    } else if (gameState.targetLandmark) {
-      ctx.fillStyle = gameState.targetLandmark.color;
-      ctx.fillText(`Find: ${gameState.targetLandmark.name}  (E / Space / Click)`, 435, 20);
+    } else if (gameState.targetSequence.length > 0) {
+      const current = gameState.targetSequence[gameState.sequenceIndex];
+      const stepLabel = `Step ${gameState.sequenceIndex + 1}/${gameState.targetSequence.length}`;
+      const seqNames = gameState.targetSequence
+        .map((lm, i) => (i < gameState.sequenceIndex ? `✓ ${lm.name}` : lm.name))
+        .join(" → ");
+      ctx.fillStyle = current.color;
+      ctx.fillText(`${stepLabel}: ${seqNames}`, 435, 20);
     } else {
       ctx.fillStyle = "#94a3b8";
       ctx.fillText("Landmarks Hidden", 435, 20);
