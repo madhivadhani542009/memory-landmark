@@ -150,6 +150,37 @@ const FLOWERS = Array.from({ length: 34 }, (_, i) => ({
   c: ["#fef08a", "#f9a8d4", "#bae6fd"][i % 3],
 }));
 
+const MOVING_OBSTACLES = [
+  // Sliding stone blocks that physically block and redirect routes
+  {
+    id: "slider_center_n",
+    x: 730,
+    y: 420,
+    w: 44,
+    h: 22,
+    waypoints: [{ x: 700, y: 420 }, { x: 856, y: 420 }],
+    wpIndex: 1,
+    speed: 75,
+  },
+  {
+    id: "slider_center_s",
+    x: 856,
+    y: 660,
+    w: 44,
+    h: 22,
+    waypoints: [{ x: 700, y: 660 }, { x: 856, y: 660 }],
+    wpIndex: 0,
+    speed: 80,
+  },
+];
+
+const PATH_GATES = [
+  // Temporary pathway restrictions that cycle open/closed
+  { id: "gate_west", x: 520, y: 526, w: 18, h: 48, cycle: 9, closedFor: 4.5, timer: 0, isClosed: true },
+  { id: "gate_east", x: 1062, y: 526, w: 18, h: 48, cycle: 9, closedFor: 4.5, timer: 4.5, isClosed: false },
+  { id: "gate_north", x: 776, y: 245, w: 48, h: 18, cycle: 10, closedFor: 4.5, timer: 2.0, isClosed: true },
+];
+
 const HAZARDS = [
   // Patrolling Guards
   {
@@ -734,6 +765,27 @@ function update(dt) {
   }
   for (const rock of ROCKS) {
     resolveCircleObstacle(player, rock.x, rock.y, Math.max(rock.rx, rock.ry) * 0.85);
+  }
+  // Moving obstacles & temporary pathway gates
+  for (const block of MOVING_OBSTACLES) {
+    const wp = block.waypoints[block.wpIndex];
+    const bdx = wp.x - block.x;
+    const bdy = wp.y - block.y;
+    const bdist = Math.hypot(bdx, bdy);
+    if (bdist < 3) {
+      block.wpIndex = (block.wpIndex + 1) % block.waypoints.length;
+    } else {
+      block.x += (bdx / bdist) * block.speed * dt;
+      block.y += (bdy / bdist) * block.speed * dt;
+    }
+    resolveRectObstacle(player, block);
+  }
+  for (const gate of PATH_GATES) {
+    gate.timer = (gate.timer + dt) % gate.cycle;
+    gate.isClosed = gate.timer < gate.closedFor;
+    if (gate.isClosed) {
+      resolveRectObstacle(player, gate);
+    }
   }
   // Fountain basin is solid at center
   resolveCircleObstacle(player, 800, 550, 30);
@@ -1520,6 +1572,40 @@ function drawFireflies(time) {
   ctx.restore();
 }
 
+function drawMovingObstaclesAndGates(time) {
+  // Sliding stone blocks
+  for (const b of MOVING_OBSTACLES) {
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
+    ctx.fillRect(b.x + 3, b.y + 5, b.w, b.h);
+    ctx.fillStyle = "#57534e";
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.strokeStyle = "#d6d3d1";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
+    ctx.restore();
+  }
+
+  // Temporary pathway restriction gates
+  const pulse = 0.5 + 0.5 * Math.sin(time * 6);
+  for (const g of PATH_GATES) {
+    ctx.save();
+    if (g.isClosed) {
+      ctx.fillStyle = `rgba(239, 68, 68, ${(0.45 + pulse * 0.35).toFixed(2)})`;
+      ctx.fillRect(g.x, g.y, g.w, g.h);
+      ctx.strokeStyle = "#fca5a5";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(g.x, g.y, g.w, g.h);
+    } else {
+      ctx.strokeStyle = "rgba(74, 222, 128, 0.35)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeRect(g.x, g.y, g.w, g.h);
+    }
+    ctx.restore();
+  }
+}
+
 function drawHazards() {
   for (const h of HAZARDS) {
     ctx.save();
@@ -1827,6 +1913,7 @@ function render() {
     ctx.restore();
   }
 
+  drawMovingObstaclesAndGates(time);
   drawHazards();
   drawPlayer();
   drawTrees(time);
