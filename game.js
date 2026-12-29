@@ -352,42 +352,41 @@ function submitRecallAttempt(gx, gy) {
     return;
   }
 
-  // Check if the player's selection matches any unfound target in the simultaneous pair
-  const hitTarget = gameState.targetSequence.find(
-    (lm) => !gameState.foundLandmarks.has(lm.id) && Math.hypot(gx - lm.x, gy - lm.y) <= lm.radius + 28
-  );
+  const target = gameState.targetSequence[gameState.sequenceIndex];
+  const dist = Math.hypot(gx - target.x, gy - target.y);
 
-  if (hitTarget) {
-    const dist = Math.hypot(gx - hitTarget.x, gy - hitTarget.y);
-    const accuracyBonus = Math.max(0, Math.round((hitTarget.radius + 28 - dist) * 2));
+  if (dist <= target.radius + 28) {
+    const accuracyBonus = Math.max(0, Math.round((target.radius + 28 - dist) * 2));
     const speedBonus = Math.max(0, Math.round(75 - gameState.objectiveTime * 5));
-    gameState.foundLandmarks.add(hitTarget.id);
+    gameState.foundLandmarks.add(target.id);
 
-    const allFound = gameState.targetSequence.every((lm) => gameState.foundLandmarks.has(lm.id));
-    const pairBonus = allFound ? 150 : 0;
-    const points = 100 + accuracyBonus + speedBonus + pairBonus;
+    const isFinalStep = gameState.sequenceIndex === gameState.targetSequence.length - 1;
+    const sequenceBonus = isFinalStep ? 150 : 0;
+    const points = 100 + accuracyBonus + speedBonus + sequenceBonus;
 
     gameState.score += points;
     if (gameState.score > gameState.highScore) {
       gameState.highScore = gameState.score;
     }
     gameState.selectionRings.push({
-      x: hitTarget.x,
-      y: hitTarget.y,
+      x: target.x,
+      y: target.y,
       color: "#4ade80",
       timer: 0.7,
       duration: 0.7,
       isCorrect: true,
     });
 
-    if (!allFound) {
+    if (!isFinalStep) {
+      gameState.sequenceIndex += 1;
       gameState.objectiveTime = 0;
+      const nextTarget = gameState.targetSequence[gameState.sequenceIndex];
       gameState.feedback = {
-        text: `Found ${hitTarget.name}! +${points} (1 left!)`,
+        text: `Step ${gameState.sequenceIndex}/${gameState.targetSequence.length} ✓  Next: ${nextTarget.name}`,
         color: "#4ade80",
         timer: 1.8,
-        x: hitTarget.x,
-        y: hitTarget.y - 44,
+        x: target.x,
+        y: target.y - 44,
       };
     } else {
       if (gameState.level === 1) {
@@ -397,21 +396,24 @@ function submitRecallAttempt(gx, gy) {
           text: `Level 1 Complete! +${points}`,
           color: "#4ade80",
           timer: 2.0,
-          x: hitTarget.x,
-          y: hitTarget.y - 44,
+          x: target.x,
+          y: target.y - 44,
         };
       } else {
         gameState.feedback = {
-          text: `Both Targets Found! +${points}`,
+          text: `Sequence Complete! +${points}`,
           color: "#4ade80",
           timer: 1.8,
-          x: hitTarget.x,
-          y: hitTarget.y - 44,
+          x: target.x,
+          y: target.y - 44,
         };
         pickNextTarget();
       }
     }
   } else {
+    const outOfOrder = gameState.targetSequence.some(
+      (lm, idx) => idx > gameState.sequenceIndex && Math.hypot(gx - lm.x, gy - lm.y) <= lm.radius + 28
+    );
     gameState.lives -= 1;
     gameState.selectionRings.push({
       x: gx,
@@ -422,14 +424,16 @@ function submitRecallAttempt(gx, gy) {
       isCorrect: false,
     });
     gameState.feedback = {
-      text: `Wrong spot! (${gameState.lives} left)`,
+      text: outOfOrder
+        ? `Wrong order! Find ${target.name} first! (${gameState.lives} left)`
+        : `Wrong spot! (${gameState.lives} left)`,
       color: "#f87171",
-      timer: 1.4,
+      timer: 1.5,
       x: gx,
       y: gy - 26,
     };
     if (gameState.lives <= 0) {
-      gameState.failureReason = "Out of attempts!";
+      gameState.failureReason = outOfOrder ? "Visited landmarks out of order!" : "Out of attempts!";
       gameState.phase = GAME_STATES.GAMEOVER;
       gameState.landmarkAlpha = 1;
     }
@@ -1706,20 +1710,24 @@ function drawHUD() {
 
   // Current Objective (right-aligned)
   ctx.textAlign = "right";
-  const pairNames = gameState.targetSequence
-    .map((lm) => (gameState.foundLandmarks.has(lm.id) ? `✓ ${lm.name}` : lm.name))
-    .join("  &  ");
+  const seqNames = gameState.targetSequence
+    .map((lm, i) => (i < gameState.sequenceIndex ? `✓ ${lm.name}` : lm.name))
+    .join(" → ");
 
   if (gameState.phase === GAME_STATES.MEMORIZE) {
     ctx.fillStyle = "#fbbf24";
-    ctx.fillText(`Memorize Targets: ${pairNames}`, GAME_WIDTH - 16, 20);
+    ctx.fillText(`Memorize Order: ${seqNames}`, GAME_WIDTH - 16, 20);
   } else if (gameState.phase === GAME_STATES.PLAYING) {
     if (gameState.landmarkAlpha > 0.05) {
       ctx.fillStyle = "#f59e0b";
       ctx.fillText("Landmarks Fading...", GAME_WIDTH - 16, 20);
     } else if (gameState.targetSequence.length > 0) {
       ctx.fillStyle = "#38bdf8";
-      ctx.fillText(`Find Both: ${pairNames}`, GAME_WIDTH - 16, 20);
+      ctx.fillText(
+        `Order (${gameState.sequenceIndex + 1}/${gameState.targetSequence.length}): ${seqNames}`,
+        GAME_WIDTH - 16,
+        20
+      );
     }
   } else {
     ctx.fillStyle = "#94a3b8";
