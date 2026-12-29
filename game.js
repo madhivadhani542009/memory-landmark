@@ -43,9 +43,68 @@ const GAME_STATES = {
   MEMORIZE: "memorize",
   PLAYING: "playing",
   PAUSED: "paused",
+  LEVEL_COMPLETE: "level_complete",
   VICTORY: "victory",
   GAMEOVER: "gameover",
 };
+
+// ---------------------------------------------------------------------------
+// Sound Effects (Web Audio API)
+// ---------------------------------------------------------------------------
+let audioCtx = null;
+function playSound(type) {
+  try {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (type === "select_ok") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.14);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.start(now);
+      osc.stop(now + 0.18);
+    } else if (type === "select_bad" || type === "hit") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(type === "hit" ? 150 : 210, now);
+      osc.frequency.exponentialRampToValueAtTime(85, now + 0.22);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.start(now);
+      osc.stop(now + 0.24);
+    } else if (type === "level_complete" || type === "victory") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.setValueAtTime(659.25, now + 0.1);
+      osc.frequency.setValueAtTime(783.99, now + 0.2);
+      osc.frequency.setValueAtTime(1046.5, now + 0.3);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+      osc.start(now);
+      osc.stop(now + 0.5);
+    } else if (type === "start") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(392, now);
+      osc.frequency.exponentialRampToValueAtTime(523.25, now + 0.12);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    }
+  } catch (_) {
+    // Ignore audio errors if blocked by browser policy
+  }
+}
 
 const LANDMARKS = [
   { id: "statue", name: "Ancient Statue", x: 800, y: 170, radius: 42, color: "#f59e0b" },
@@ -422,6 +481,7 @@ function submitRecallAttempt(gx, gy) {
     if (gameState.score > gameState.highScore) {
       gameState.highScore = gameState.score;
     }
+    playSound("select_ok");
     gameState.selectionRings.push({
       x: target.x,
       y: target.y,
@@ -444,25 +504,28 @@ function submitRecallAttempt(gx, gy) {
       };
     } else {
       if (gameState.level === 1) {
-        gameState.phase = GAME_STATES.VICTORY;
+        gameState.phase = GAME_STATES.LEVEL_COMPLETE;
         gameState.landmarkAlpha = 1;
-        spawnVictoryFireworks(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20, 60);
+        playSound("level_complete");
         gameState.feedback = {
-          text: `Grand Victory! +${points}`,
+          text: `Level 1 Complete! +${points}`,
           color: "#4ade80",
           timer: 2.0,
           x: target.x,
           y: target.y - 44,
         };
       } else {
+        gameState.phase = GAME_STATES.VICTORY;
+        gameState.landmarkAlpha = 1;
+        playSound("victory");
+        spawnVictoryFireworks(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20, 65);
         gameState.feedback = {
-          text: `Sequence Complete! +${points}`,
+          text: `Grand Victory! +${points}`,
           color: "#4ade80",
-          timer: 1.8,
+          timer: 2.2,
           x: target.x,
           y: target.y - 44,
         };
-        pickNextTarget();
       }
     }
   } else {
@@ -471,6 +534,7 @@ function submitRecallAttempt(gx, gy) {
     );
     gameState.lives -= 1;
     gameState.score = Math.max(0, gameState.score - 25);
+    playSound("select_bad");
     gameState.selectionRings.push({
       x: gx,
       y: gy,
@@ -496,17 +560,19 @@ function submitRecallAttempt(gx, gy) {
   }
 }
 
-function resetGame() {
+function startLevel(levelNum = 1, keepScore = false) {
   randomizeLandmarkPositions();
   gameState.phase = GAME_STATES.MEMORIZE;
-  gameState.score = 0;
-  gameState.level = 1;
+  if (!keepScore) {
+    gameState.score = 0;
+  }
+  gameState.level = levelNum;
   gameState.lives = 3;
   gameState.elapsedTime = 0;
   gameState.objectiveTime = 0;
-  gameState.visibilityDuration = 5;
+  gameState.visibilityDuration = levelNum === 1 ? 6.0 : 4.5;
   gameState.visibilityTimer = gameState.visibilityDuration;
-  gameState.recallDuration = 35;
+  gameState.recallDuration = levelNum === 1 ? 35 : 30;
   gameState.recallTimer = gameState.recallDuration;
   gameState.failureReason = "";
   gameState.landmarkAlpha = 1;
@@ -529,6 +595,11 @@ function resetGame() {
   gameState.player.isMoving = false;
   gameState.player.walkCycle = 0;
   gameState.player.invulnTimer = 0;
+  playSound("start");
+}
+
+function resetGame() {
+  startLevel(1, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -553,8 +624,19 @@ window.addEventListener("keydown", (event) => {
   if (event.repeat) return;
 
   if (
-    (gameState.phase === GAME_STATES.TITLE ||
-      gameState.phase === GAME_STATES.VICTORY ||
+    gameState.phase === GAME_STATES.TITLE &&
+    (event.code === "Enter" || event.code === "Space" || event.code === "Digit1")
+  ) {
+    startLevel(1, false);
+  } else if (gameState.phase === GAME_STATES.TITLE && event.code === "Digit2") {
+    startLevel(2, false);
+  } else if (
+    gameState.phase === GAME_STATES.LEVEL_COMPLETE &&
+    (event.code === "Enter" || event.code === "Space")
+  ) {
+    startLevel(2, true);
+  } else if (
+    (gameState.phase === GAME_STATES.VICTORY ||
       gameState.phase === GAME_STATES.GAMEOVER) &&
     (event.code === "Enter" || event.code === "Space")
   ) {
@@ -689,12 +771,28 @@ function update(dt) {
     return;
   }
 
-  if (
-    gameState.phase === GAME_STATES.TITLE ||
-    gameState.phase === GAME_STATES.GAMEOVER
-  ) {
+  if (gameState.phase === GAME_STATES.TITLE) {
     if (mouse.clicked) {
-      resetGame();
+      // Level 1 button: (270..460, 340..395), Level 2 button: (500..690, 340..395)
+      if (mouse.y >= 340 && mouse.y <= 395 && mouse.x >= 500 && mouse.x <= 690) {
+        startLevel(2, false);
+      } else {
+        startLevel(1, false);
+      }
+    }
+    return;
+  }
+
+  if (gameState.phase === GAME_STATES.LEVEL_COMPLETE) {
+    if (mouse.clicked) {
+      startLevel(2, true);
+    }
+    return;
+  }
+
+  if (gameState.phase === GAME_STATES.GAMEOVER) {
+    if (mouse.clicked) {
+      startLevel(gameState.level, false);
     }
     return;
   }
@@ -888,6 +986,7 @@ function update(dt) {
       if (hitDist < player.radius + h.radius - 2) {
         gameState.lives -= 1;
         player.invulnTimer = 1.4;
+        playSound("hit");
         // Knockback impulse away from hazard
         if (hitDist > 0) {
           player.vx = ((player.x - h.x) / hitDist) * 260;
@@ -2046,13 +2145,19 @@ function render() {
   drawHUD();
 
   if (gameState.phase === GAME_STATES.TITLE) {
-    drawOverlay("Memory Landmark", "Explore the ancient ruins — Press Enter, Space, or Click");
+    drawMainMenu();
   } else if (gameState.phase === GAME_STATES.PAUSED) {
     drawOverlay("Paused", "Press P or Escape to Resume");
+  } else if (gameState.phase === GAME_STATES.LEVEL_COMPLETE) {
+    drawOverlay(
+      "Level 1 Complete!",
+      `Score: ${gameState.score}  —  Press Enter, Space, or Click for Level 2`,
+      "#38bdf8"
+    );
   } else if (gameState.phase === GAME_STATES.VICTORY) {
     drawOverlay(
-      "Level 1 Victory!",
-      `Score: ${gameState.score}  •  High Score: ${gameState.highScore}  —  Press Enter, Space, or Click to Play Again`,
+      "Grand Victory!",
+      `Final Score: ${gameState.score}  •  High Score: ${gameState.highScore}  —  Press Enter, Space, or Click to Play Again`,
       "#4ade80"
     );
   } else if (gameState.phase === GAME_STATES.GAMEOVER) {
@@ -2062,6 +2167,50 @@ function render() {
       "#f87171"
     );
   }
+}
+
+function drawMainMenu() {
+  ctx.save();
+  ctx.fillStyle = "rgba(2, 6, 23, 0.78)";
+  ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "700 46px system-ui, sans-serif";
+  ctx.fillText("Memory Landmark", GAME_WIDTH / 2, 200);
+
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "500 17px system-ui, sans-serif";
+  ctx.fillText("Memorize ancient landmarks before they fade, then navigate past hazards", GAME_WIDTH / 2, 250);
+
+  // Level 1 Button
+  ctx.fillStyle = "#1e293b";
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2;
+  ctx.fillRect(270, 340, 190, 55);
+  ctx.strokeRect(270, 340, 190, 55);
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "700 16px system-ui, sans-serif";
+  ctx.fillText("Level 1 (Press 1)", 365, 360);
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "500 12px system-ui, sans-serif";
+  ctx.fillText("Two-Step Sequence", 365, 380);
+
+  // Level 2 Button
+  ctx.fillStyle = "#1e293b";
+  ctx.strokeStyle = "#f59e0b";
+  ctx.lineWidth = 2;
+  ctx.fillRect(500, 340, 190, 55);
+  ctx.strokeRect(500, 340, 190, 55);
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "700 16px system-ui, sans-serif";
+  ctx.fillText("Level 2 (Press 2)", 595, 360);
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "500 12px system-ui, sans-serif";
+  ctx.fillText("3 Targets • Faster Hazards", 595, 380);
+
+  ctx.restore();
 }
 
 function drawOverlay(title, subtitle, titleColor = "#f8fafc") {
@@ -2105,7 +2254,21 @@ function gameLoop(timestamp) {
   render();
 
   mouse.clicked = false;
-  requestAnimationFrame(gameLoop);
+  const restartBtn = document.getElementById("restartBtn");
+if (restartBtn) {
+  restartBtn.addEventListener("click", () => {
+    resetGame();
+  });
+}
+
+requestAnimationFrame(gameLoop);
+}
+
+const restartBtn = document.getElementById("restartBtn");
+if (restartBtn) {
+  restartBtn.addEventListener("click", () => {
+    resetGame();
+  });
 }
 
 requestAnimationFrame(gameLoop);
