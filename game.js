@@ -935,6 +935,17 @@ function drawStonePathways() {
   ctx.beginPath();
   ctx.arc(800, 550, 76, 0, Math.PI * 2);
   ctx.stroke();
+  // Health bar above player when damaged or invulnerable
+  if (gameState.lives < 3 || p.invulnTimer > 0) {
+    const barW = 28;
+    const barH = 4;
+    const ratio = Math.max(0, gameState.lives / 3);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(-barW / 2 - 1, -28, barW + 2, barH + 2);
+    ctx.fillStyle = ratio > 0.6 ? "#4ade80" : ratio > 0.3 ? "#fbbf24" : "#ef4444";
+    ctx.fillRect(-barW / 2, -27, barW * ratio, barH);
+  }
+
   ctx.restore();
 }
 
@@ -963,6 +974,17 @@ function drawBoundaryWalls() {
     WORLD_BOUNDS.right - WORLD_BOUNDS.left,
     WORLD_BOUNDS.bottom - WORLD_BOUNDS.top
   );
+  // Health bar above player when damaged or invulnerable
+  if (gameState.lives < 3 || p.invulnTimer > 0) {
+    const barW = 28;
+    const barH = 4;
+    const ratio = Math.max(0, gameState.lives / 3);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(-barW / 2 - 1, -28, barW + 2, barH + 2);
+    ctx.fillStyle = ratio > 0.6 ? "#4ade80" : ratio > 0.3 ? "#fbbf24" : "#ef4444";
+    ctx.fillRect(-barW / 2, -27, barW * ratio, barH);
+  }
+
   ctx.restore();
 }
 
@@ -1484,6 +1506,17 @@ function drawFireflies(time) {
     ctx.arc(fx, fy, f.radius, 0, Math.PI * 2);
     ctx.fill();
   }
+  // Health bar above player when damaged or invulnerable
+  if (gameState.lives < 3 || p.invulnTimer > 0) {
+    const barW = 28;
+    const barH = 4;
+    const ratio = Math.max(0, gameState.lives / 3);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(-barW / 2 - 1, -28, barW + 2, barH + 2);
+    ctx.fillStyle = ratio > 0.6 ? "#4ade80" : ratio > 0.3 ? "#fbbf24" : "#ef4444";
+    ctx.fillRect(-barW / 2, -27, barW * ratio, barH);
+  }
+
   ctx.restore();
 }
 
@@ -1661,6 +1694,17 @@ function drawPlayer() {
     }
   }
 
+  // Health bar above player when damaged or invulnerable
+  if (gameState.lives < 3 || p.invulnTimer > 0) {
+    const barW = 28;
+    const barH = 4;
+    const ratio = Math.max(0, gameState.lives / 3);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(-barW / 2 - 1, -28, barW + 2, barH + 2);
+    ctx.fillStyle = ratio > 0.6 ? "#4ade80" : ratio > 0.3 ? "#fbbf24" : "#ef4444";
+    ctx.fillRect(-barW / 2, -27, barW * ratio, barH);
+  }
+
   ctx.restore();
 }
 
@@ -1693,10 +1737,12 @@ function drawHUD() {
     20
   );
 
-  // Remaining attempts
-  const hearts = "♥".repeat(Math.max(0, gameState.lives)) + "♡".repeat(Math.max(0, 3 - gameState.lives));
+  // Player Health indicator (hearts + bar)
+  const maxLives = 3;
+  const healthRatio = Math.max(0, gameState.lives / maxLives);
+  const hearts = "♥".repeat(Math.max(0, gameState.lives)) + "♡".repeat(Math.max(0, maxLives - gameState.lives));
   ctx.fillStyle = gameState.lives <= 1 ? "#f87171" : "#fb7185";
-  ctx.fillText(`Attempts: ${hearts}`, 275, 20);
+  ctx.fillText(`Health: ${hearts}`, 270, 20);
 
   // Countdown / Objective Timer
   if (gameState.phase === GAME_STATES.MEMORIZE) {
@@ -1742,6 +1788,17 @@ function drawHUD() {
     ctx.fillStyle = ratio < 0.3 ? "#ef4444" : "#f59e0b";
     ctx.fillRect(0, 37, GAME_WIDTH * ratio, 4);
   }
+  // Health bar above player when damaged or invulnerable
+  if (gameState.lives < 3 || p.invulnTimer > 0) {
+    const barW = 28;
+    const barH = 4;
+    const ratio = Math.max(0, gameState.lives / 3);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(-barW / 2 - 1, -28, barW + 2, barH + 2);
+    ctx.fillStyle = ratio > 0.6 ? "#4ade80" : ratio > 0.3 ? "#fbbf24" : "#ef4444";
+    ctx.fillRect(-barW / 2, -27, barW * ratio, barH);
+  }
+
   ctx.restore();
 }
 
@@ -1868,6 +1925,17 @@ function drawOverlay(title, subtitle, titleColor = "#f8fafc") {
   ctx.fillStyle = "#cbd5e1";
   ctx.font = "500 18px system-ui, sans-serif";
   ctx.fillText(subtitle, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 28);
+  // Health bar above player when damaged or invulnerable
+  if (gameState.lives < 3 || p.invulnTimer > 0) {
+    const barW = 28;
+    const barH = 4;
+    const ratio = Math.max(0, gameState.lives / 3);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(-barW / 2 - 1, -28, barW + 2, barH + 2);
+    ctx.fillStyle = ratio > 0.6 ? "#4ade80" : ratio > 0.3 ? "#fbbf24" : "#ef4444";
+    ctx.fillRect(-barW / 2, -27, barW * ratio, barH);
+  }
+
   ctx.restore();
 }
 
