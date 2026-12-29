@@ -131,6 +131,7 @@ const gameState = {
   level: 1,
   lives: 3,
   elapsedTime: 0,
+  objectiveTime: 0,
   visibilityDuration: 8,
   visibilityTimer: 8,
   landmarkAlpha: 1,
@@ -192,6 +193,7 @@ function pickNextTarget() {
     gameState.targetSequence = [first];
   }
   gameState.sequenceIndex = 0;
+  gameState.objectiveTime = 0;
 }
 
 function submitRecallAttempt(gx, gy) {
@@ -207,9 +209,10 @@ function submitRecallAttempt(gx, gy) {
 
   if (dist <= target.radius + 28) {
     const accuracyBonus = Math.max(0, Math.round((target.radius + 28 - dist) * 2));
+    const speedBonus = Math.max(0, Math.round(75 - gameState.objectiveTime * 5));
     const isFinalStep = gameState.sequenceIndex === gameState.targetSequence.length - 1;
     const sequenceBonus = isFinalStep && gameState.targetSequence.length === 2 ? 150 : 0;
-    const points = 100 + accuracyBonus + sequenceBonus;
+    const points = 100 + accuracyBonus + speedBonus + sequenceBonus;
 
     gameState.score += points;
     if (gameState.score > gameState.highScore) {
@@ -227,19 +230,20 @@ function submitRecallAttempt(gx, gy) {
 
     if (!isFinalStep) {
       gameState.sequenceIndex += 1;
+      gameState.objectiveTime = 0;
       const nextTarget = gameState.targetSequence[gameState.sequenceIndex];
       gameState.feedback = {
-        text: `Step 1/2: ${target.name}! Next: ${nextTarget.name}`,
+        text: `Step 1/2: ${target.name}! +${points} (Acc +${accuracyBonus}, Speed +${speedBonus})`,
         color: "#4ade80",
-        timer: 1.6,
+        timer: 1.8,
         x: target.x,
         y: target.y - 44,
       };
     } else {
       gameState.feedback = {
-        text: `Sequence Complete! +${points}`,
+        text: `Sequence Complete! +${points} (Acc +${accuracyBonus}, Speed +${speedBonus})`,
         color: "#4ade80",
-        timer: 1.5,
+        timer: 1.8,
         x: target.x,
         y: target.y - 44,
       };
@@ -275,6 +279,7 @@ function resetGame() {
   gameState.level = 1;
   gameState.lives = 3;
   gameState.elapsedTime = 0;
+  gameState.objectiveTime = 0;
   gameState.visibilityDuration = 8;
   gameState.visibilityTimer = gameState.visibilityDuration;
   gameState.landmarkAlpha = 1;
@@ -451,6 +456,9 @@ function update(dt) {
   } else if (gameState.phase === GAME_STATES.PLAYING) {
     // Gradually fade landmarks out into shadow after the observation period
     gameState.landmarkAlpha = Math.max(0, gameState.landmarkAlpha - dt * 0.55);
+    if (gameState.landmarkAlpha < 0.85) {
+      gameState.objectiveTime += dt;
+    }
   }
 
   // Update floating feedback timer
@@ -1327,7 +1335,7 @@ function drawPlayer() {
 
 function drawHUD() {
   ctx.save();
-  ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
+  ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
   ctx.fillRect(0, 0, GAME_WIDTH, 40);
 
   ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
@@ -1336,30 +1344,48 @@ function drawHUD() {
   ctx.lineTo(GAME_WIDTH, 40);
   ctx.stroke();
 
-  ctx.fillStyle = "#e2e8f0";
   ctx.font = "600 13px system-ui, sans-serif";
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  ctx.fillText(`State: ${gameState.phase.toUpperCase()}`, 18, 20);
-  ctx.fillText(`Score: ${gameState.score}`, 160, 20);
-  ctx.fillText(`Level: ${gameState.level}`, 255, 20);
-  ctx.fillText(`Lives: ${gameState.lives}`, 340, 20);
 
-  if (gameState.nearbyLandmark && gameState.landmarkAlpha > 0.2) {
-    ctx.fillStyle = gameState.nearbyLandmark.color;
-    ctx.fillText(`Near: ${gameState.nearbyLandmark.name}`, 435, 20);
-  } else if (gameState.phase === GAME_STATES.MEMORIZE) {
+  // Score & Level
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillText(`Score: ${gameState.score}`, 16, 20);
+  ctx.fillStyle = "#94a3b8";
+  ctx.fillText(`Lvl ${gameState.level}`, 110, 20);
+
+  // Completed landmarks
+  ctx.fillStyle = "#38bdf8";
+  ctx.fillText(
+    `Found: ${gameState.foundLandmarks.size}/${LANDMARKS.length}`,
+    168,
+    20
+  );
+
+  // Remaining attempts
+  const hearts = "♥".repeat(Math.max(0, gameState.lives)) + "♡".repeat(Math.max(0, 3 - gameState.lives));
+  ctx.fillStyle = gameState.lives <= 1 ? "#f87171" : "#fb7185";
+  ctx.fillText(`Attempts: ${hearts}`, 275, 20);
+
+  // Countdown / Objective Timer
+  if (gameState.phase === GAME_STATES.MEMORIZE) {
     const ratio = gameState.visibilityTimer / gameState.visibilityDuration;
     ctx.fillStyle = ratio < 0.3 ? "#f87171" : "#fbbf24";
-    ctx.fillText(
-      `MEMORIZE: ${gameState.visibilityTimer.toFixed(1)}s`,
-      435,
-      20
-    );
+    ctx.fillText(`Timer: ${gameState.visibilityTimer.toFixed(1)}s`, 405, 20);
+  } else if (gameState.phase === GAME_STATES.PLAYING) {
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillText(`Time: ${gameState.objectiveTime.toFixed(1)}s`, 405, 20);
+  }
+
+  // Current Objective (right-aligned)
+  ctx.textAlign = "right";
+  if (gameState.phase === GAME_STATES.MEMORIZE) {
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillText("Objective: Memorize all landmark positions!", GAME_WIDTH - 16, 20);
   } else if (gameState.phase === GAME_STATES.PLAYING) {
     if (gameState.landmarkAlpha > 0.05) {
       ctx.fillStyle = "#f59e0b";
-      ctx.fillText("Landmarks Fading...", 435, 20);
+      ctx.fillText("Landmarks Fading...", GAME_WIDTH - 16, 20);
     } else if (gameState.targetSequence.length > 0) {
       const current = gameState.targetSequence[gameState.sequenceIndex];
       const stepLabel = `Step ${gameState.sequenceIndex + 1}/${gameState.targetSequence.length}`;
@@ -1367,23 +1393,12 @@ function drawHUD() {
         .map((lm, i) => (i < gameState.sequenceIndex ? `✓ ${lm.name}` : lm.name))
         .join(" → ");
       ctx.fillStyle = current.color;
-      ctx.fillText(`${stepLabel}: ${seqNames}`, 435, 20);
-    } else {
-      ctx.fillStyle = "#94a3b8";
-      ctx.fillText("Landmarks Hidden", 435, 20);
+      ctx.fillText(`Objective (${stepLabel}): ${seqNames}`, GAME_WIDTH - 16, 20);
     }
+  } else {
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillText(`High Score: ${gameState.highScore}`, GAME_WIDTH - 16, 20);
   }
-
-  ctx.fillStyle = "#cbd5e1";
-  ctx.textAlign = "right";
-  const clickText = gameState.lastClick
-    ? `Click: (${gameState.lastClick.x}, ${gameState.lastClick.y})`
-    : "Click: none";
-  ctx.fillText(
-    `Mouse: (${Math.round(mouse.x)}, ${Math.round(mouse.y)})  |  ${clickText}`,
-    GAME_WIDTH - 18,
-    20
-  );
 
   // Visibility countdown bar along bottom of HUD during memorize phase
   if (gameState.phase === GAME_STATES.MEMORIZE) {
