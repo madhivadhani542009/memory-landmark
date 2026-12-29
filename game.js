@@ -127,8 +127,15 @@ const gameState = {
   player: {
     x: 480,
     y: 425,
+    vx: 0,
+    vy: 0,
     radius: 13,
-    speed: 220,
+    maxSpeed: 225,
+    accel: 1450,
+    friction: 11,
+    facing: "down",
+    isMoving: false,
+    walkCycle: 0,
   },
   landmarks: LANDMARKS,
 };
@@ -143,6 +150,11 @@ function resetGame() {
   gameState.nearbyLandmark = null;
   gameState.player.x = 480;
   gameState.player.y = 425;
+  gameState.player.vx = 0;
+  gameState.player.vy = 0;
+  gameState.player.facing = "down";
+  gameState.player.isMoving = false;
+  gameState.player.walkCycle = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -273,19 +285,56 @@ function update(dt) {
 
   gameState.elapsedTime += dt;
 
-  // Player movement
-  let dx = 0;
-  let dy = 0;
-  if (keys.has("ArrowLeft") || keys.has("KeyA")) dx -= 1;
-  if (keys.has("ArrowRight") || keys.has("KeyD")) dx += 1;
-  if (keys.has("ArrowUp") || keys.has("KeyW")) dy -= 1;
-  if (keys.has("ArrowDown") || keys.has("KeyS")) dy += 1;
+  // Smooth player movement (acceleration + friction)
+  let ix = 0;
+  let iy = 0;
+  if (keys.has("ArrowLeft") || keys.has("KeyA")) ix -= 1;
+  if (keys.has("ArrowRight") || keys.has("KeyD")) ix += 1;
+  if (keys.has("ArrowUp") || keys.has("KeyW")) iy -= 1;
+  if (keys.has("ArrowDown") || keys.has("KeyS")) iy += 1;
 
   const player = gameState.player;
-  if (dx !== 0 || dy !== 0) {
-    const len = Math.hypot(dx, dy);
-    player.x += (dx / len) * player.speed * dt;
-    player.y += (dy / len) * player.speed * dt;
+  if (ix !== 0 || iy !== 0) {
+    const len = Math.hypot(ix, iy);
+    ix /= len;
+    iy /= len;
+
+    player.vx += ix * player.accel * dt;
+    player.vy += iy * player.accel * dt;
+
+    // Update facing direction
+    if (Math.abs(ix) > Math.abs(iy)) {
+      player.facing = ix > 0 ? "right" : "left";
+    } else {
+      player.facing = iy > 0 ? "down" : "up";
+    }
+  } else {
+    // Smooth exponential damping
+    const damp = Math.exp(-player.friction * dt);
+    player.vx *= damp;
+    player.vy *= damp;
+    if (Math.abs(player.vx) < 2) player.vx = 0;
+    if (Math.abs(player.vy) < 2) player.vy = 0;
+  }
+
+  // Clamp to maxSpeed
+  const speed = Math.hypot(player.vx, player.vy);
+  if (speed > player.maxSpeed) {
+    const scale = player.maxSpeed / speed;
+    player.vx *= scale;
+    player.vy *= scale;
+  }
+
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
+
+  // Walking animation cycle
+  const currentSpeed = Math.hypot(player.vx, player.vy);
+  player.isMoving = currentSpeed > 12;
+  if (player.isMoving) {
+    player.walkCycle += (currentSpeed / player.maxSpeed) * dt * 13;
+  } else {
+    player.walkCycle = 0;
   }
 
   // Solid obstacle collisions
@@ -774,27 +823,108 @@ function drawFireflies(time) {
 
 function drawPlayer() {
   const p = gameState.player;
+  const swing = p.isMoving ? Math.sin(p.walkCycle) : 0;
+  const bob = p.isMoving
+    ? Math.abs(Math.sin(p.walkCycle)) * 2.5
+    : Math.sin(gameState.elapsedTime * 3) * 0.6;
+  const stepX = swing * 4.5;
+  const armSwing = swing * 4;
+
   ctx.save();
-  // Shadow
-  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+  ctx.translate(p.x, p.y);
+
+  // Ground shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
   ctx.beginPath();
-  ctx.ellipse(p.x, p.y + 10, p.radius * 0.9, 6, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 12, p.radius * 0.9, 5.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Cloak / body
+  // Apply bobbing to body
+  ctx.translate(0, -bob);
+
+  // Feet / boots (animated stride)
+  ctx.fillStyle = "#451a03";
+  if (p.facing === "left" || p.facing === "right") {
+    ctx.beginPath();
+    ctx.ellipse(stepX, 9, 4.5, 3.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(-stepX, 9, 4.5, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.ellipse(-4.5, 8 + stepX * 0.6, 3.6, 4.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(4.5, 8 - stepX * 0.6, 3.6, 4.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Backpack when facing up or side
+  if (p.facing === "up") {
+    ctx.fillStyle = "#7c2d12";
+    ctx.fillRect(-7, -6, 14, 11);
+  } else if (p.facing === "left") {
+    ctx.fillStyle = "#7c2d12";
+    ctx.fillRect(4, -5, 6, 10);
+  } else if (p.facing === "right") {
+    ctx.fillStyle = "#7c2d12";
+    ctx.fillRect(-10, -5, 6, 10);
+  }
+
+  // Arms (animated swing)
+  ctx.fillStyle = "#d97706";
+  if (p.facing === "left" || p.facing === "right") {
+    ctx.beginPath();
+    ctx.ellipse(armSwing, 1, 3.8, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.ellipse(-10, 0 - armSwing * 0.6, 3.4, 4.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(10, 0 + armSwing * 0.6, 3.4, 4.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Tunic / torso
   ctx.fillStyle = "#f59e0b";
   ctx.beginPath();
-  ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+  ctx.ellipse(0, 1, 9.5, 8.5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = "#fef3c7";
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Inner cap accent
+  // Scarf accent
+  ctx.fillStyle = "#ef4444";
+  ctx.fillRect(-7, -5, 14, 3.5);
+
+  // Head
+  ctx.fillStyle = "#fde68a";
+  ctx.beginPath();
+  ctx.arc(0, -10, 8.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Hair / explorer cap
   ctx.fillStyle = "#78350f";
   ctx.beginPath();
-  ctx.arc(p.x, p.y - 2, p.radius * 0.42, 0, Math.PI * 2);
+  ctx.arc(0, -12, 8.6, Math.PI, Math.PI * 2);
   ctx.fill();
+
+  // Eyes (directional)
+  if (p.facing !== "up") {
+    ctx.fillStyle = "#1c1917";
+    if (p.facing === "down") {
+      ctx.beginPath();
+      ctx.arc(-3, -9, 1.3, 0, Math.PI * 2);
+      ctx.arc(3, -9, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.facing === "left") {
+      ctx.beginPath();
+      ctx.arc(-4.5, -9, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.facing === "right") {
+      ctx.beginPath();
+      ctx.arc(4.5, -9, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   ctx.restore();
 }
 
