@@ -344,17 +344,19 @@ function randomizeLandmarkPositions() {
 }
 function pickNextTarget() {
   if (remaining.length === 0) {
-    // Round complete: advance level and start a new memorize phase
+    // Round complete: advance level and increase challenge intensity
     gameState.level += 1;
     gameState.foundLandmarks.clear();
-    gameState.visibilityDuration = Math.max(3.5, 8 - (gameState.level - 1) * 0.8);
+    gameState.visibilityDuration = Math.max(2.5, 5 - (gameState.level - 1) * 0.5);
     gameState.visibilityTimer = gameState.visibilityDuration;
+    gameState.recallDuration = Math.max(22, 35 - (gameState.level - 1) * 3);
+    gameState.recallTimer = gameState.recallDuration;
     gameState.landmarkAlpha = 1;
     gameState.phase = GAME_STATES.MEMORIZE;
     gameState.feedback = {
-      text: `Level ${gameState.level}! Memorize again!`,
+      text: `Level ${gameState.level}! Faster hazards, shorter timer!`,
       color: "#38bdf8",
-      timer: 2.0,
+      timer: 2.2,
       x: GAME_WIDTH / 2,
       y: GAME_HEIGHT / 2 - 40,
     };
@@ -387,13 +389,14 @@ function submitRecallAttempt(gx, gy) {
   const dist = Math.hypot(gx - target.x, gy - target.y);
 
   if (dist <= target.radius + 28) {
-    const accuracyBonus = Math.max(0, Math.round((target.radius + 28 - dist) * 2));
-    const speedBonus = Math.max(0, Math.round(75 - gameState.objectiveTime * 5));
+    const accuracyBonus = Math.max(0, Math.round((target.radius + 28 - dist) * 2.1));
+    const speedBonus = Math.max(0, Math.round(80 - gameState.objectiveTime * 5));
     gameState.foundLandmarks.add(target.id);
 
     const isFinalStep = gameState.sequenceIndex === gameState.targetSequence.length - 1;
+    const healthBonus = isFinalStep ? gameState.lives * 30 : 0;
     const sequenceBonus = isFinalStep ? 150 : 0;
-    const points = 100 + accuracyBonus + speedBonus + sequenceBonus;
+    const points = 100 + accuracyBonus + speedBonus + healthBonus + sequenceBonus;
 
     gameState.score += points;
     if (gameState.score > gameState.highScore) {
@@ -446,6 +449,7 @@ function submitRecallAttempt(gx, gy) {
       (lm, idx) => idx > gameState.sequenceIndex && Math.hypot(gx - lm.x, gy - lm.y) <= lm.radius + 28
     );
     gameState.lives -= 1;
+    gameState.score = Math.max(0, gameState.score - 25);
     gameState.selectionRings.push({
       x: gx,
       y: gy,
@@ -456,8 +460,8 @@ function submitRecallAttempt(gx, gy) {
     });
     gameState.feedback = {
       text: outOfOrder
-        ? `Wrong order! Find ${target.name} first! (${gameState.lives} left)`
-        : `Wrong spot! (${gameState.lives} left)`,
+        ? `Wrong order! -25 pts (${gameState.lives} HP)`
+        : `Wrong spot! -25 pts (${gameState.lives} HP)`,
       color: "#f87171",
       timer: 1.5,
       x: gx,
@@ -766,6 +770,8 @@ function update(dt) {
   for (const rock of ROCKS) {
     resolveCircleObstacle(player, rock.x, rock.y, Math.max(rock.rx, rock.ry) * 0.85);
   }
+  const levelSpeedMult = 1 + (gameState.level - 1) * 0.14;
+
   // Moving obstacles & temporary pathway gates
   for (const block of MOVING_OBSTACLES) {
     const wp = block.waypoints[block.wpIndex];
@@ -775,8 +781,8 @@ function update(dt) {
     if (bdist < 3) {
       block.wpIndex = (block.wpIndex + 1) % block.waypoints.length;
     } else {
-      block.x += (bdx / bdist) * block.speed * dt;
-      block.y += (bdy / bdist) * block.speed * dt;
+      block.x += (bdx / bdist) * block.speed * levelSpeedMult * dt;
+      block.y += (bdy / bdist) * block.speed * levelSpeedMult * dt;
     }
     resolveRectObstacle(player, block);
   }
@@ -814,19 +820,19 @@ function update(dt) {
       if (dist < 4) {
         h.wpIndex = (h.wpIndex + 1) % h.waypoints.length;
       } else {
-        h.x += (hdx / dist) * h.speed * dt;
-        h.y += (hdy / dist) * h.speed * dt;
+        h.x += (hdx / dist) * h.speed * levelSpeedMult * dt;
+        h.y += (hdy / dist) * h.speed * levelSpeedMult * dt;
         if (h.type === "guard") {
           h.angle = Math.atan2(hdy, hdx);
         } else {
-          h.angle += dt * 5;
+          h.angle += dt * 5 * levelSpeedMult;
         }
       }
     } else if (h.pattern === "orbit") {
-      h.phase += h.speed * dt;
+      h.phase += h.speed * levelSpeedMult * dt;
       h.x = h.cx + Math.cos(h.phase) * h.rx;
       h.y = h.cy + Math.sin(h.phase) * h.ry;
-      h.angle += dt * 7;
+      h.angle += dt * 7 * levelSpeedMult;
     }
 
     // Hazard collision with player during recall phase
