@@ -99,15 +99,21 @@ const FLOWERS = [
   { x: 680, y: 472, c: "#bae6fd" }, { x: 480, y: 515, c: "#fef08a" },
 ];
 
+const FALLEN_TREES = [
+  { x: 112, y: 418, w: 66, h: 16, bark: "#5c3d2e" },
+  { x: 778, y: 292, w: 68, h: 16, bark: "#4e342e" },
+  { x: 312, y: 185, w: 18, h: 52, bark: "#5c3d2e" },
+];
+
 const ROCKS = [
-  { x: 135, y: 398, rx: 12, ry: 8 },
-  { x: 230, y: 130, rx: 14, ry: 9 },
-  { x: 730, y: 132, rx: 13, ry: 8 },
-  { x: 825, y: 400, rx: 12, ry: 8 },
-  { x: 440, y: 525, rx: 11, ry: 7 },
-  { x: 525, y: 528, rx: 10, ry: 6 },
-  { x: 315, y: 335, rx: 9, ry: 6 },
-  { x: 645, y: 335, rx: 9, ry: 6 },
+  { x: 135, y: 398, rx: 14, ry: 10 },
+  { x: 230, y: 130, rx: 16, ry: 11 },
+  { x: 730, y: 132, rx: 15, ry: 10 },
+  { x: 825, y: 400, rx: 14, ry: 10 },
+  { x: 440, y: 530, rx: 12, ry: 8 },
+  { x: 525, y: 532, rx: 11, ry: 8 },
+  { x: 335, y: 315, rx: 11, ry: 8 },
+  { x: 635, y: 315, rx: 11, ry: 8 },
 ];
 
 const FIREFLIES = Array.from({ length: 18 }, (_, i) => ({
@@ -466,6 +472,12 @@ function update(dt) {
   for (const tree of TREES) {
     resolveCircleObstacle(player, tree.x, tree.y, tree.r * 0.45);
   }
+  for (const log of FALLEN_TREES) {
+    resolveRectObstacle(player, log);
+  }
+  for (const rock of ROCKS) {
+    resolveCircleObstacle(player, rock.x, rock.y, Math.max(rock.rx, rock.ry) * 0.85);
+  }
   // Fountain basin is solid at center
   resolveCircleObstacle(player, 480, 335, 30);
 
@@ -690,6 +702,35 @@ function drawDecorations() {
     ctx.beginPath();
     ctx.arc(f.x, f.y, 1, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // Fallen trees (mossy logs)
+  for (const log of FALLEN_TREES) {
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
+    ctx.fillRect(log.x + 3, log.y + 4, log.w, log.h);
+
+    ctx.fillStyle = log.bark;
+    ctx.fillRect(log.x, log.y, log.w, log.h);
+
+    // Bark highlight ridge
+    ctx.fillStyle = "rgba(180, 130, 90, 0.35)";
+    if (log.w > log.h) {
+      ctx.fillRect(log.x + 2, log.y + 2, log.w - 4, 4);
+      // Cut end rings
+      ctx.fillStyle = "#a16207";
+      ctx.fillRect(log.x + log.w - 5, log.y + 2, 4, log.h - 4);
+      // Moss patch
+      ctx.fillStyle = "rgba(101, 163, 13, 0.6)";
+      ctx.fillRect(log.x + 12, log.y + 1, 16, 6);
+    } else {
+      ctx.fillRect(log.x + 2, log.y + 2, 4, log.h - 4);
+      ctx.fillStyle = "#a16207";
+      ctx.fillRect(log.x + 2, log.y + log.h - 5, log.w - 4, 4);
+      ctx.fillStyle = "rgba(101, 163, 13, 0.6)";
+      ctx.fillRect(log.x + 1, log.y + 12, 6, 14);
+    }
+    ctx.restore();
   }
 }
 
