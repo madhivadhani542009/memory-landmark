@@ -783,6 +783,11 @@ function update(dt) {
       if (hitDist < player.radius + h.radius - 2) {
         gameState.lives -= 1;
         player.invulnTimer = 1.4;
+        // Knockback impulse away from hazard
+        if (hitDist > 0) {
+          player.vx = ((player.x - h.x) / hitDist) * 260;
+          player.vy = ((player.y - h.y) / hitDist) * 260;
+        }
         gameState.selectionRings.push({
           x: player.x,
           y: player.y,
