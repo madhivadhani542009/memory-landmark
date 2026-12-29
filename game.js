@@ -9,12 +9,20 @@ const ctx = canvas.getContext("2d");
 const GAME_WIDTH = 960;
 const GAME_HEIGHT = 600;
 
+const WORLD_WIDTH = 1600;
+const WORLD_HEIGHT = 1100;
+
 const WALL_THICKNESS = 44;
 const WORLD_BOUNDS = {
   left: WALL_THICKNESS,
-  right: GAME_WIDTH - WALL_THICKNESS,
-  top: WALL_THICKNESS + 36, // leave room for HUD bar
-  bottom: GAME_HEIGHT - WALL_THICKNESS,
+  right: WORLD_WIDTH - WALL_THICKNESS,
+  top: WALL_THICKNESS + 36,
+  bottom: WORLD_HEIGHT - WALL_THICKNESS,
+};
+
+const camera = {
+  x: 0,
+  y: 0,
 };
 
 function setupCanvas() {
@@ -40,86 +48,111 @@ const GAME_STATES = {
 };
 
 const LANDMARKS = [
-  { id: "statue", name: "Ancient Statue", x: 480, y: 148, radius: 42, color: "#f59e0b" },
-  { id: "fountain", name: "Old Fountain", x: 480, y: 335, radius: 46, color: "#38bdf8" },
-  { id: "pillars", name: "Stone Pillars", x: 270, y: 335, radius: 40, color: "#cbd5e1" },
-  { id: "foundations", name: "Ruined Foundations", x: 480, y: 495, radius: 42, color: "#a3e635" },
-  { id: "tree", name: "Sacred Tree", x: 165, y: 180, radius: 40, color: "#4ade80" },
-  { id: "mountains", name: "Twin Mountains", x: 790, y: 180, radius: 44, color: "#93c5fd" },
-  { id: "sundial", name: "Sun Dial", x: 195, y: 470, radius: 34, color: "#fbbf24" },
-  { id: "obelisk", name: "Rune Obelisk", x: 775, y: 465, radius: 34, color: "#f472b6" },
+  { id: "statue", name: "Ancient Statue", x: 800, y: 170, radius: 42, color: "#f59e0b" },
+  { id: "fountain", name: "Old Fountain", x: 800, y: 550, radius: 46, color: "#38bdf8" },
+  { id: "pillars", name: "Stone Pillars", x: 470, y: 550, radius: 40, color: "#cbd5e1" },
+  { id: "foundations", name: "Ruined Foundations", x: 800, y: 920, radius: 42, color: "#a3e635" },
+  { id: "tree", name: "Sacred Tree", x: 185, y: 210, radius: 40, color: "#4ade80" },
+  { id: "mountains", name: "Twin Mountains", x: 1410, y: 195, radius: 44, color: "#93c5fd" },
+  { id: "sundial", name: "Sun Dial", x: 210, y: 890, radius: 34, color: "#fbbf24" },
+  { id: "obelisk", name: "Rune Obelisk", x: 1390, y: 890, radius: 34, color: "#f472b6" },
+  { id: "sun_temple", name: "Sun Temple", x: 350, y: 260, radius: 48, color: "#fb923c" },
+  { id: "moon_temple", name: "Moon Temple", x: 1240, y: 760, radius: 48, color: "#818cf8" },
+  { id: "sunken_gate", name: "Sunken Gate", x: 1130, y: 310, radius: 38, color: "#2dd4bf" },
+  { id: "crystal_altar", name: "Crystal Altar", x: 440, y: 810, radius: 38, color: "#e879f9" },
 ];
 
 const TREES = [
-  { x: 88, y: 120, r: 28, shade: 0 },
-  { x: 96, y: 285, r: 26, shade: 1 },
-  { x: 82, y: 355, r: 30, shade: 2 },
-  { x: 92, y: 505, r: 27, shade: 0 },
-  { x: 295, y: 120, r: 24, shade: 1 },
-  { x: 665, y: 120, r: 25, shade: 2 },
-  { x: 870, y: 122, r: 28, shade: 0 },
-  { x: 868, y: 290, r: 26, shade: 2 },
-  { x: 874, y: 365, r: 29, shade: 1 },
-  { x: 870, y: 510, r: 27, shade: 0 },
-  { x: 355, y: 515, r: 24, shade: 2 },
-  { x: 605, y: 515, r: 25, shade: 1 },
+  { x: 96, y: 135, r: 28, shade: 0 },
+  { x: 102, y: 365, r: 27, shade: 1 },
+  { x: 92, y: 540, r: 30, shade: 2 },
+  { x: 98, y: 740, r: 28, shade: 0 },
+  { x: 100, y: 980, r: 29, shade: 1 },
+  { x: 560, y: 130, r: 25, shade: 1 },
+  { x: 1040, y: 130, r: 26, shade: 2 },
+  { x: 1500, y: 135, r: 28, shade: 0 },
+  { x: 1495, y: 390, r: 27, shade: 2 },
+  { x: 1505, y: 580, r: 30, shade: 1 },
+  { x: 1495, y: 775, r: 26, shade: 0 },
+  { x: 1498, y: 990, r: 28, shade: 2 },
+  { x: 610, y: 990, r: 25, shade: 2 },
+  { x: 990, y: 990, r: 26, shade: 1 },
+  { x: 630, y: 390, r: 24, shade: 0 },
+  { x: 970, y: 710, r: 24, shade: 2 },
 ];
 
 const STATUES = [
-  { x: 365, y: 255, r: 16, facing: 1 },
-  { x: 595, y: 255, r: 16, facing: -1 },
-  { x: 365, y: 420, r: 16, facing: 1 },
-  { x: 595, y: 420, r: 16, facing: -1 },
+  { x: 675, y: 465, r: 16, facing: 1 },
+  { x: 925, y: 465, r: 16, facing: -1 },
+  { x: 675, y: 635, r: 16, facing: 1 },
+  { x: 925, y: 635, r: 16, facing: -1 },
+  { x: 280, y: 260, r: 15, facing: 1 },
+  { x: 1170, y: 760, r: 15, facing: 1 },
 ];
 
 const RUIN_WALLS = [
-  // Broken courtyard walls (rect: x, y, w, h)
-  { x: 250, y: 240, w: 62, h: 18 },
-  { x: 250, y: 258, w: 18, h: 36 },
-  { x: 648, y: 240, w: 62, h: 18 },
-  { x: 692, y: 258, w: 18, h: 36 },
-  { x: 255, y: 398, w: 18, h: 42 },
-  { x: 687, y: 398, w: 18, h: 42 },
+  // Central courtyard broken walls
+  { x: 550, y: 440, w: 68, h: 18 },
+  { x: 550, y: 458, w: 18, h: 42 },
+  { x: 982, y: 440, w: 68, h: 18 },
+  { x: 1032, y: 458, w: 18, h: 42 },
+  { x: 555, y: 610, w: 18, h: 48 },
+  { x: 1027, y: 610, w: 18, h: 48 },
+  // Narrow passage walls (West & East corridors)
+  { x: 290, y: 475, w: 18, h: 95 },
+  { x: 350, y: 530, w: 18, h: 95 },
+  { x: 1210, y: 455, w: 18, h: 95 },
+  { x: 1270, y: 525, w: 18, h: 95 },
+  // Temple perimeter walls
+  { x: 265, y: 175, w: 170, h: 16 },
+  { x: 265, y: 330, w: 70, h: 16 },
+  { x: 380, y: 330, w: 55, h: 16 },
+  { x: 1155, y: 675, w: 170, h: 16 },
+  { x: 1155, y: 830, w: 65, h: 16 },
+  { x: 1265, y: 830, w: 60, h: 16 },
 ];
 
 const RUIN_PILLARS = [
-  { x: 405, y: 145, r: 11 },
-  { x: 555, y: 145, r: 11 },
-  { x: 410, y: 488, r: 10 },
-  { x: 550, y: 488, r: 10 },
-];
-
-// Deterministic decorations (wildflowers, mossy rocks, fallen leaves)
-const FLOWERS = [
-  { x: 138, y: 245, c: "#fef08a" }, { x: 152, y: 256, c: "#f9a8d4" },
-  { x: 215, y: 345, c: "#bae6fd" }, { x: 228, y: 358, c: "#fef08a" },
-  { x: 322, y: 195, c: "#f9a8d4" }, { x: 335, y: 205, c: "#fef08a" },
-  { x: 630, y: 198, c: "#bae6fd" }, { x: 644, y: 185, c: "#fef08a" },
-  { x: 742, y: 342, c: "#f9a8d4" }, { x: 755, y: 352, c: "#bae6fd" },
-  { x: 822, y: 250, c: "#fef08a" }, { x: 280, y: 472, c: "#f9a8d4" },
-  { x: 680, y: 472, c: "#bae6fd" }, { x: 480, y: 515, c: "#fef08a" },
+  { x: 720, y: 170, r: 12 },
+  { x: 880, y: 170, r: 12 },
+  { x: 720, y: 920, r: 11 },
+  { x: 880, y: 920, r: 11 },
+  { x: 1065, y: 310, r: 11 },
+  { x: 1195, y: 310, r: 11 },
+  { x: 375, y: 810, r: 11 },
+  { x: 505, y: 810, r: 11 },
 ];
 
 const FALLEN_TREES = [
-  { x: 112, y: 418, w: 66, h: 16, bark: "#5c3d2e" },
-  { x: 778, y: 292, w: 68, h: 16, bark: "#4e342e" },
-  { x: 312, y: 185, w: 18, h: 52, bark: "#5c3d2e" },
+  { x: 130, y: 645, w: 74, h: 16, bark: "#5c3d2e" },
+  { x: 1350, y: 340, w: 72, h: 16, bark: "#4e342e" },
+  { x: 530, y: 245, w: 18, h: 64, bark: "#5c3d2e" },
+  { x: 1050, y: 815, w: 18, h: 64, bark: "#4e342e" },
 ];
 
 const ROCKS = [
-  { x: 135, y: 398, rx: 14, ry: 10 },
-  { x: 230, y: 130, rx: 16, ry: 11 },
-  { x: 730, y: 132, rx: 15, ry: 10 },
-  { x: 825, y: 400, rx: 14, ry: 10 },
-  { x: 440, y: 530, rx: 12, ry: 8 },
-  { x: 525, y: 532, rx: 11, ry: 8 },
-  { x: 335, y: 315, rx: 11, ry: 8 },
-  { x: 635, y: 315, rx: 11, ry: 8 },
+  { x: 165, y: 455, rx: 14, ry: 10 },
+  { x: 420, y: 140, rx: 16, ry: 11 },
+  { x: 1180, y: 145, rx: 15, ry: 10 },
+  { x: 1410, y: 635, rx: 14, ry: 10 },
+  { x: 710, y: 1005, rx: 13, ry: 9 },
+  { x: 890, y: 1005, rx: 13, ry: 9 },
+  { x: 590, y: 550, rx: 11, ry: 8 },
+  { x: 1010, y: 550, rx: 11, ry: 8 },
+  { x: 315, y: 710, rx: 13, ry: 9 },
+  { x: 1295, y: 430, rx: 13, ry: 9 },
 ];
 
-const FIREFLIES = Array.from({ length: 18 }, (_, i) => ({
-  x: WORLD_BOUNDS.left + 40 + ((i * 173) % (WORLD_BOUNDS.right - WORLD_BOUNDS.left - 80)),
-  y: WORLD_BOUNDS.top + 30 + ((i * 97) % (WORLD_BOUNDS.bottom - WORLD_BOUNDS.top - 60)),
+// Deterministic decorations (wildflowers, fireflies)
+const FLOWERS = Array.from({ length: 34 }, (_, i) => ({
+  x: WORLD_BOUNDS.left + 50 + ((i * 197) % (WORLD_WIDTH - 140)),
+  y: WORLD_BOUNDS.top + 40 + ((i * 131) % (WORLD_HEIGHT - 140)),
+  c: ["#fef08a", "#f9a8d4", "#bae6fd"][i % 3],
+}));
+
+const FIREFLIES = Array.from({ length: 36 }, (_, i) => ({
+  x: WORLD_BOUNDS.left + 40 + ((i * 223) % (WORLD_WIDTH - 120)),
+  y: WORLD_BOUNDS.top + 30 + ((i * 149) % (WORLD_HEIGHT - 120)),
   phase: i * 1.1,
   speed: 0.7 + (i % 5) * 0.18,
   radius: 1.5 + (i % 3) * 0.6,
@@ -147,13 +180,13 @@ const gameState = {
   lastClick: null,
   nearbyLandmark: null,
   player: {
-    x: 480,
-    y: 425,
+    x: 800,
+    y: 660,
     vx: 0,
     vy: 0,
     radius: 13,
-    maxSpeed: 225,
-    accel: 1450,
+    maxSpeed: 245,
+    accel: 1550,
     friction: 11,
     facing: "down",
     isMoving: false,
@@ -310,8 +343,10 @@ function resetGame() {
   gameState.selectionRings = [];
   gameState.lastClick = null;
   gameState.nearbyLandmark = null;
-  gameState.player.x = 480;
-  gameState.player.y = 425;
+  gameState.player.x = 800;
+  gameState.player.y = 660;
+  camera.x = Math.max(0, Math.min(WORLD_WIDTH - GAME_WIDTH, gameState.player.x - GAME_WIDTH / 2));
+  camera.y = Math.max(0, Math.min(WORLD_HEIGHT - GAME_HEIGHT, gameState.player.y - GAME_HEIGHT / 2));
   gameState.player.vx = 0;
   gameState.player.vy = 0;
   gameState.player.facing = "down";
@@ -581,7 +616,7 @@ function update(dt) {
     resolveCircleObstacle(player, rock.x, rock.y, Math.max(rock.rx, rock.ry) * 0.85);
   }
   // Fountain basin is solid at center
-  resolveCircleObstacle(player, 480, 335, 30);
+  resolveCircleObstacle(player, 800, 550, 30);
 
   // Clear movement boundaries
   player.x = Math.max(
@@ -592,6 +627,12 @@ function update(dt) {
     WORLD_BOUNDS.top + player.radius,
     Math.min(WORLD_BOUNDS.bottom - player.radius, player.y)
   );
+
+  // Smooth camera follow
+  const targetCamX = Math.max(0, Math.min(WORLD_WIDTH - GAME_WIDTH, player.x - GAME_WIDTH / 2));
+  const targetCamY = Math.max(0, Math.min(WORLD_HEIGHT - GAME_HEIGHT, player.y - GAME_HEIGHT / 2));
+  camera.x += (targetCamX - camera.x) * Math.min(1, dt * 8);
+  camera.y += (targetCamY - camera.y) * Math.min(1, dt * 8);
 
   // Detect nearby landmark
   let closest = null;
@@ -606,9 +647,11 @@ function update(dt) {
   gameState.nearbyLandmark = closest;
 
   if (mouse.clicked) {
-    gameState.lastClick = { x: Math.round(mouse.x), y: Math.round(mouse.y) };
+    const worldMouseX = mouse.x + camera.x;
+    const worldMouseY = mouse.y + camera.y;
+    gameState.lastClick = { x: Math.round(worldMouseX), y: Math.round(worldMouseY) };
     if (gameState.phase === GAME_STATES.PLAYING && gameState.landmarkAlpha < 0.85) {
-      submitRecallAttempt(mouse.x, mouse.y);
+      submitRecallAttempt(worldMouseX, worldMouseY);
     }
   }
 }
@@ -617,19 +660,19 @@ function update(dt) {
 // 6. Environment Rendering
 // ---------------------------------------------------------------------------
 function drawGround() {
-  // Base meadow
-  const grad = ctx.createRadialGradient(480, 330, 80, 480, 330, 560);
+  // Base meadow across full world
+  const grad = ctx.createRadialGradient(800, 550, 120, 800, 550, 950);
   grad.addColorStop(0, "#3b5e3d");
   grad.addColorStop(0.65, "#2d4a31");
   grad.addColorStop(1, "#1e3322");
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+  ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
   // Subtle grass tufts
   ctx.fillStyle = "rgba(134, 189, 114, 0.14)";
-  for (let i = 0; i < 65; i++) {
-    const gx = 60 + ((i * 137) % 840);
-    const gy = 95 + ((i * 89) % 455);
+  for (let i = 0; i < 120; i++) {
+    const gx = 60 + ((i * 179) % (WORLD_WIDTH - 120));
+    const gy = 95 + ((i * 113) % (WORLD_HEIGHT - 160));
     ctx.beginPath();
     ctx.ellipse(gx, gy, 10 + (i % 4) * 3, 5, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -645,44 +688,49 @@ function drawStonePathways() {
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
 
-    // Central vertical axis (Shrine -> Fountain -> South)
+    // Central vertical axis
     ctx.beginPath();
-    ctx.moveTo(480, 150);
-    ctx.lineTo(480, 485);
+    ctx.moveTo(800, 170);
+    ctx.lineTo(800, 920);
     ctx.stroke();
 
-    // Central horizontal axis (West -> Fountain -> East)
+    // Central horizontal axis
     ctx.beginPath();
-    ctx.moveTo(165, 335);
-    ctx.lineTo(790, 335);
+    ctx.moveTo(210, 550);
+    ctx.lineTo(1390, 550);
     ctx.stroke();
 
-    // Northwest branch to Watchtower
+    // West branch (Sun Dial <-> Sacred Tree via narrow passage)
     ctx.beginPath();
-    ctx.moveTo(165, 335);
-    ctx.lineTo(165, 185);
+    ctx.moveTo(210, 890);
+    ctx.lineTo(210, 550);
+    ctx.lineTo(185, 210);
     ctx.stroke();
 
-    // Northeast branch to Stone Arch
+    // East branch (Rune Obelisk <-> Twin Mountains)
     ctx.beginPath();
-    ctx.moveTo(790, 335);
-    ctx.lineTo(790, 185);
+    ctx.moveTo(1390, 890);
+    ctx.lineTo(1390, 550);
+    ctx.lineTo(1410, 195);
     ctx.stroke();
 
-    // Southwest branch to Sun Dial
+    // Sun Temple & Crystal Altar connectors
     ctx.beginPath();
-    ctx.moveTo(195, 335);
-    ctx.lineTo(195, 470);
+    ctx.moveTo(350, 260);
+    ctx.lineTo(800, 260);
+    ctx.moveTo(440, 810);
+    ctx.lineTo(800, 810);
     ctx.stroke();
 
-    // Southeast branch to Rune Obelisk
+    // Sunken Gate & Moon Temple connectors
     ctx.beginPath();
-    ctx.moveTo(775, 335);
-    ctx.lineTo(775, 465);
+    ctx.moveTo(800, 310);
+    ctx.lineTo(1130, 310);
+    ctx.moveTo(800, 760);
+    ctx.lineTo(1240, 760);
     ctx.stroke();
   };
 
-  // Dirt edge, stone base, inner highlight
   drawPathBase(54, "rgba(62, 54, 42, 0.7)");
   drawPathBase(44, "#7c7567");
   drawPathBase(36, "#968e7e");
@@ -690,52 +738,30 @@ function drawStonePathways() {
   // Central plaza circle
   ctx.fillStyle = "rgba(62, 54, 42, 0.65)";
   ctx.beginPath();
-  ctx.arc(480, 335, 96, 0, Math.PI * 2);
+  ctx.arc(800, 550, 110, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = "#8f8776";
   ctx.beginPath();
-  ctx.arc(480, 335, 88, 0, Math.PI * 2);
+  ctx.arc(800, 550, 100, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.strokeStyle = "#686255";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(480, 335, 68, 0, Math.PI * 2);
+  ctx.arc(800, 550, 76, 0, Math.PI * 2);
   ctx.stroke();
-
-  // Flagstone joints
-  ctx.strokeStyle = "rgba(58, 53, 44, 0.4)";
-  ctx.lineWidth = 1.5;
-  for (let y = 165; y < 480; y += 22) {
-    ctx.beginPath();
-    ctx.moveTo(462, y);
-    ctx.lineTo(498, y);
-    ctx.stroke();
-  }
-  for (let x = 180; x < 785; x += 26) {
-    ctx.beginPath();
-    ctx.moveTo(x, 317);
-    ctx.lineTo(x, 353);
-    ctx.stroke();
-  }
   ctx.restore();
 }
 
 function drawBoundaryWalls() {
-  // Outer carved stone border representing clear movement boundaries
   ctx.save();
   ctx.fillStyle = "#3f3c38";
-  // Top
-  ctx.fillRect(0, 0, GAME_WIDTH, WORLD_BOUNDS.top);
-  // Bottom
-  ctx.fillRect(0, WORLD_BOUNDS.bottom, GAME_WIDTH, GAME_HEIGHT - WORLD_BOUNDS.bottom);
-  // Left
-  ctx.fillRect(0, 0, WORLD_BOUNDS.left, GAME_HEIGHT);
-  // Right
-  ctx.fillRect(WORLD_BOUNDS.right, 0, GAME_WIDTH - WORLD_BOUNDS.right, GAME_HEIGHT);
+  ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_BOUNDS.top);
+  ctx.fillRect(0, WORLD_BOUNDS.bottom, WORLD_WIDTH, WORLD_HEIGHT - WORLD_BOUNDS.bottom);
+  ctx.fillRect(0, 0, WORLD_BOUNDS.left, WORLD_HEIGHT);
+  ctx.fillRect(WORLD_BOUNDS.right, 0, WORLD_WIDTH - WORLD_BOUNDS.right, WORLD_HEIGHT);
 
-  // Inner beveled wall lip
   ctx.strokeStyle = "#78716c";
   ctx.lineWidth = 6;
   ctx.strokeRect(
@@ -753,23 +779,6 @@ function drawBoundaryWalls() {
     WORLD_BOUNDS.right - WORLD_BOUNDS.left,
     WORLD_BOUNDS.bottom - WORLD_BOUNDS.top
   );
-
-  // Corner bastions
-  const corners = [
-    [WORLD_BOUNDS.left, WORLD_BOUNDS.top],
-    [WORLD_BOUNDS.right, WORLD_BOUNDS.top],
-    [WORLD_BOUNDS.left, WORLD_BOUNDS.bottom],
-    [WORLD_BOUNDS.right, WORLD_BOUNDS.bottom],
-  ];
-  for (const [cx, cy] of corners) {
-    ctx.fillStyle = "#57534e";
-    ctx.beginPath();
-    ctx.arc(cx, cy, 18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#a8a29e";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
   ctx.restore();
 }
 
@@ -1153,6 +1162,42 @@ function drawLandmarks(time) {
       ctx.moveTo(lm.x, lm.y);
       ctx.lineTo(lm.x + 11, lm.y - 11);
       ctx.stroke();
+    } else if (lm.id === "sun_temple" || lm.id === "moon_temple") {
+      // Ancient Temple: stepped stone sanctum + glowing brazier core
+      const isSun = lm.id === "sun_temple";
+      ctx.fillStyle = "#57534e";
+      ctx.fillRect(lm.x - 36, lm.y - 28, 72, 56);
+      ctx.fillStyle = "#78716c";
+      ctx.fillRect(lm.x - 26, lm.y - 20, 52, 40);
+      ctx.fillStyle = isSun ? "#fb923c" : "#818cf8";
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y, 12 + pulse * 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (lm.id === "sunken_gate") {
+      // Sunken Gate: twin stone archways
+      ctx.fillStyle = "#57534e";
+      ctx.fillRect(lm.x - 26, lm.y - 16, 12, 34);
+      ctx.fillRect(lm.x + 14, lm.y - 16, 12, 34);
+      ctx.fillStyle = "#a8a29e";
+      ctx.fillRect(lm.x - 30, lm.y - 22, 60, 10);
+      ctx.fillStyle = "#2dd4bf";
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y - 17, 4 + pulse, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (lm.id === "crystal_altar") {
+      // Crystal Altar: octagonal dais + floating crystal
+      ctx.fillStyle = "#4c1d95";
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#e879f9";
+      ctx.beginPath();
+      ctx.moveTo(lm.x, lm.y - 16);
+      ctx.lineTo(lm.x + 11, lm.y);
+      ctx.lineTo(lm.x, lm.y + 16);
+      ctx.lineTo(lm.x - 11, lm.y);
+      ctx.closePath();
+      ctx.fill();
     } else if (lm.id === "obelisk") {
       // Rune Obelisk: stone base + glowing diamond rune
       ctx.fillStyle = "#52525b";
@@ -1446,6 +1491,9 @@ function drawHUD() {
 function render() {
   const time = gameState.elapsedTime;
 
+  ctx.save();
+  ctx.translate(-camera.x, -camera.y);
+
   drawGround();
   drawStonePathways();
   drawDecorations();
@@ -1468,25 +1516,6 @@ function render() {
   drawPlayer();
   drawTrees(time);
   drawFireflies(time);
-
-  // Interactive selection reticle at mouse position during recall phase
-  if (gameState.phase === GAME_STATES.PLAYING && gameState.landmarkAlpha < 0.85) {
-    ctx.save();
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.arc(mouse.x, mouse.y, 18, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.moveTo(mouse.x - 6, mouse.y);
-    ctx.lineTo(mouse.x + 6, mouse.y);
-    ctx.moveTo(mouse.x, mouse.y - 6);
-    ctx.lineTo(mouse.x, mouse.y + 6);
-    ctx.stroke();
-    ctx.restore();
-  }
 
   // Selection ring bursts (correct = green pulse, incorrect = red X pulse)
   for (const ring of gameState.selectionRings) {
@@ -1522,6 +1551,27 @@ function render() {
     ctx.strokeText(gameState.feedback.text, gameState.feedback.x, gameState.feedback.y);
     ctx.fillStyle = gameState.feedback.color;
     ctx.fillText(gameState.feedback.text, gameState.feedback.x, gameState.feedback.y);
+    ctx.restore();
+  }
+
+  ctx.restore();
+
+  // Interactive selection reticle at mouse position during recall phase (screen space)
+  if (gameState.phase === GAME_STATES.PLAYING && gameState.landmarkAlpha < 0.85) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(mouse.x, mouse.y, 18, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(mouse.x - 6, mouse.y);
+    ctx.lineTo(mouse.x + 6, mouse.y);
+    ctx.moveTo(mouse.x, mouse.y - 6);
+    ctx.lineTo(mouse.x, mouse.y + 6);
+    ctx.stroke();
     ctx.restore();
   }
 
