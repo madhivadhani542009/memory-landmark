@@ -128,6 +128,9 @@ const gameState = {
   visibilityDuration: 8,
   visibilityTimer: 8,
   landmarkAlpha: 1,
+  targetLandmark: null,
+  foundLandmarks: new Set(),
+  feedback: null, // { text, color, timer, x, y }
   lastClick: null,
   nearbyLandmark: null,
   player: {
@@ -146,6 +149,68 @@ const gameState = {
   landmarks: LANDMARKS,
 };
 
+function pickNextTarget() {
+  const remaining = LANDMARKS.filter((lm) => !gameState.foundLandmarks.has(lm.id));
+  if (remaining.length === 0) {
+    // Round complete: advance level and start a new memorize phase
+    gameState.level += 1;
+    gameState.foundLandmarks.clear();
+    gameState.visibilityDuration = Math.max(3.5, 8 - (gameState.level - 1) * 0.8);
+    gameState.visibilityTimer = gameState.visibilityDuration;
+    gameState.landmarkAlpha = 1;
+    gameState.phase = GAME_STATES.MEMORIZE;
+    gameState.feedback = {
+      text: `Level ${gameState.level}! Memorize again!`,
+      color: "#38bdf8",
+      timer: 2.0,
+      x: GAME_WIDTH / 2,
+      y: GAME_HEIGHT / 2 - 40,
+    };
+    gameState.targetLandmark = null;
+    return;
+  }
+  const idx = Math.floor(Math.random() * remaining.length);
+  gameState.targetLandmark = remaining[idx];
+}
+
+function submitRecallAttempt(gx, gy) {
+  if (gameState.phase !== GAME_STATES.PLAYING || !gameState.targetLandmark) return;
+
+  const target = gameState.targetLandmark;
+  const dist = Math.hypot(gx - target.x, gy - target.y);
+
+  if (dist <= target.radius + 28) {
+    const accuracyBonus = Math.max(0, Math.round((target.radius + 28 - dist) * 2));
+    const points = 100 + accuracyBonus;
+    gameState.score += points;
+    if (gameState.score > gameState.highScore) {
+      gameState.highScore = gameState.score;
+    }
+    gameState.foundLandmarks.add(target.id);
+    gameState.feedback = {
+      text: `Found ${target.name}! +${points}`,
+      color: "#4ade80",
+      timer: 1.4,
+      x: target.x,
+      y: target.y - 44,
+    };
+    pickNextTarget();
+  } else {
+    gameState.lives -= 1;
+    gameState.feedback = {
+      text: `Wrong spot! (${gameState.lives} left)`,
+      color: "#f87171",
+      timer: 1.4,
+      x: gx,
+      y: gy - 26,
+    };
+    if (gameState.lives <= 0) {
+      gameState.phase = GAME_STATES.GAMEOVER;
+      gameState.landmarkAlpha = 1; // Reveal all landmarks on game over
+    }
+  }
+}
+
 function resetGame() {
   gameState.phase = GAME_STATES.MEMORIZE;
   gameState.score = 0;
@@ -155,6 +220,9 @@ function resetGame() {
   gameState.visibilityDuration = 8;
   gameState.visibilityTimer = gameState.visibilityDuration;
   gameState.landmarkAlpha = 1;
+  gameState.targetLandmark = null;
+  gameState.foundLandmarks.clear();
+  gameState.feedback = null;
   gameState.lastClick = null;
   gameState.nearbyLandmark = null;
   gameState.player.x = 480;
@@ -199,6 +267,13 @@ window.addEventListener("keydown", (event) => {
     // Allow player to finish memorizing early
     gameState.visibilityTimer = 0;
     gameState.phase = GAME_STATES.PLAYING;
+    pickNextTarget();
+  } else if (
+    gameState.phase === GAME_STATES.PLAYING &&
+    (event.code === "KeyE" || event.code === "Enter" || event.code === "Space")
+  ) {
+    // Confirm the player's current remembered position
+    submitRecallAttempt(gameState.player.x, gameState.player.y);
   } else if (event.code === "KeyP" || event.code === "Escape") {
     if (gameState.phase === GAME_STATES.PLAYING || gameState.phase === GAME_STATES.MEMORIZE) {
       gameState.previousPhase = gameState.phase;
@@ -311,10 +386,19 @@ function update(dt) {
     gameState.landmarkAlpha = 1;
     if (gameState.visibilityTimer <= 0) {
       gameState.phase = GAME_STATES.PLAYING;
+      pickNextTarget();
     }
   } else if (gameState.phase === GAME_STATES.PLAYING) {
     // Gradually fade landmarks out into shadow after the observation period
     gameState.landmarkAlpha = Math.max(0, gameState.landmarkAlpha - dt * 0.55);
+  }
+
+  // Update floating feedback timer
+  if (gameState.feedback) {
+    gameState.feedback.timer -= dt;
+    if (gameState.feedback.timer <= 0) {
+      gameState.feedback = null;
+    }
   }
 
   // Smooth player movement (acceleration + friction)
@@ -409,6 +493,9 @@ function update(dt) {
 
   if (mouse.clicked) {
     gameState.lastClick = { x: Math.round(mouse.x), y: Math.round(mouse.y) };
+    if (gameState.phase === GAME_STATES.PLAYING && gameState.landmarkAlpha < 0.85) {
+      submitRecallAttempt(mouse.x, mouse.y);
+    }
   }
 }
 
@@ -680,9 +767,10 @@ function drawStatues() {
 
 function drawLandmarks(time) {
   const pulse = 0.5 + 0.5 * Math.sin(time * 2.5);
-  const alpha = gameState.landmarkAlpha;
 
   for (const lm of LANDMARKS) {
+    const isFound = gameState.foundLandmarks.has(lm.id);
+    const alpha = isFound ? 1 : gameState.landmarkAlpha;
     const isNear = gameState.nearbyLandmark && gameState.nearbyLandmark.id === lm.id;
 
     // When hidden, draw only a subtle faded marker ring so players can still navigate
@@ -1169,6 +1257,9 @@ function drawHUD() {
     if (gameState.landmarkAlpha > 0.05) {
       ctx.fillStyle = "#f59e0b";
       ctx.fillText("Landmarks Fading...", 435, 20);
+    } else if (gameState.targetLandmark) {
+      ctx.fillStyle = gameState.targetLandmark.color;
+      ctx.fillText(`Find: ${gameState.targetLandmark.name}  (E / Space / Click)`, 435, 20);
     } else {
       ctx.fillStyle = "#94a3b8";
       ctx.fillText("Landmarks Hidden", 435, 20);
@@ -1222,6 +1313,21 @@ function render() {
   drawPlayer();
   drawTrees(time);
   drawFireflies(time);
+
+  // Floating feedback message
+  if (gameState.feedback) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, gameState.feedback.timer * 1.5);
+    ctx.font = "700 18px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.strokeStyle = "rgba(2, 6, 23, 0.85)";
+    ctx.lineWidth = 4;
+    ctx.strokeText(gameState.feedback.text, gameState.feedback.x, gameState.feedback.y);
+    ctx.fillStyle = gameState.feedback.color;
+    ctx.fillText(gameState.feedback.text, gameState.feedback.x, gameState.feedback.y);
+    ctx.restore();
+  }
+
   drawHUD();
 
   if (gameState.phase === GAME_STATES.TITLE) {
