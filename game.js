@@ -295,6 +295,7 @@ const gameState = {
   foundLandmarks: new Set(),
   feedback: null, // { text, color, timer, x, y }
   selectionRings: [], // { x, y, color, timer, duration, isCorrect }
+  victoryParticles: [], // { x, y, vx, vy, color, size, life, maxLife }
   lastClick: null,
   nearbyLandmark: null,
   player: {
@@ -342,6 +343,25 @@ function randomizeLandmarkPositions() {
     LANDMARKS[i].y = slots[i].y;
   }
 }
+function spawnVictoryFireworks(cx, cy, count = 36) {
+  const colors = ["#fbbf24", "#4ade80", "#38bdf8", "#f472b6", "#a78bfa", "#f87171"];
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.25;
+    const speed = 70 + Math.random() * 190;
+    const life = 0.9 + Math.random() * 0.8;
+    gameState.victoryParticles.push({
+      x: cx,
+      y: cy,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      color: colors[i % colors.length],
+      size: 2.5 + Math.random() * 3,
+      life,
+      maxLife: life,
+    });
+  }
+}
+
 function pickNextTarget() {
   if (remaining.length === 0) {
     // Round complete: advance level and increase challenge intensity
@@ -426,8 +446,9 @@ function submitRecallAttempt(gx, gy) {
       if (gameState.level === 1) {
         gameState.phase = GAME_STATES.VICTORY;
         gameState.landmarkAlpha = 1;
+        spawnVictoryFireworks(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20, 60);
         gameState.feedback = {
-          text: `Level 1 Complete! +${points}`,
+          text: `Grand Victory! +${points}`,
           color: "#4ade80",
           timer: 2.0,
           x: target.x,
@@ -495,6 +516,7 @@ function resetGame() {
   pickNextTarget();
   gameState.feedback = null;
   gameState.selectionRings = [];
+  gameState.victoryParticles = [];
   gameState.lastClick = null;
   gameState.nearbyLandmark = null;
   gameState.player.x = 800;
@@ -641,9 +663,34 @@ function resolveRectObstacle(player, rect) {
 }
 
 function update(dt) {
+  if (gameState.phase === GAME_STATES.VICTORY) {
+    gameState.elapsedTime += dt;
+    // Animate grand victory fireworks
+    if (Math.random() < dt * 2.2) {
+      spawnVictoryFireworks(
+        140 + Math.random() * (GAME_WIDTH - 280),
+        100 + Math.random() * (GAME_HEIGHT - 220),
+        28
+      );
+    }
+    for (let i = gameState.victoryParticles.length - 1; i >= 0; i--) {
+      const vp = gameState.victoryParticles[i];
+      vp.x += vp.vx * dt;
+      vp.y += vp.vy * dt;
+      vp.vy += 120 * dt; // gentle gravity
+      vp.life -= dt;
+      if (vp.life <= 0) {
+        gameState.victoryParticles.splice(i, 1);
+      }
+    }
+    if (mouse.clicked) {
+      resetGame();
+    }
+    return;
+  }
+
   if (
     gameState.phase === GAME_STATES.TITLE ||
-    gameState.phase === GAME_STATES.VICTORY ||
     gameState.phase === GAME_STATES.GAMEOVER
   ) {
     if (mouse.clicked) {
@@ -1980,6 +2027,19 @@ function render() {
     ctx.moveTo(mouse.x, mouse.y - 6);
     ctx.lineTo(mouse.x, mouse.y + 6);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  // Grand victory fireworks (screen space)
+  if (gameState.phase === GAME_STATES.VICTORY) {
+    ctx.save();
+    for (const vp of gameState.victoryParticles) {
+      ctx.globalAlpha = Math.max(0, vp.life / vp.maxLife);
+      ctx.fillStyle = vp.color;
+      ctx.beginPath();
+      ctx.arc(vp.x, vp.y, vp.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
