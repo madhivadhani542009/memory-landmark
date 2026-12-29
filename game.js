@@ -313,8 +313,8 @@ function update(dt) {
       gameState.phase = GAME_STATES.PLAYING;
     }
   } else if (gameState.phase === GAME_STATES.PLAYING) {
-    // Smoothly fade landmarks out after the visibility timer expires
-    gameState.landmarkAlpha = Math.max(0, gameState.landmarkAlpha - dt * 1.4);
+    // Gradually fade landmarks out into shadow after the observation period
+    gameState.landmarkAlpha = Math.max(0, gameState.landmarkAlpha - dt * 0.55);
   }
 
   // Smooth player movement (acceleration + friction)
@@ -940,6 +940,25 @@ function drawLandmarks(time) {
       ctx.fill();
     }
 
+    // Soft dark mist/shadow shroud that gradually envelops the landmark as it hides
+    if (alpha < 0.99) {
+      const veilAlpha = (1 - alpha) * 0.72;
+      const veilGrad = ctx.createRadialGradient(
+        lm.x, lm.y, 8,
+        lm.x, lm.y, lm.radius + 14
+      );
+      veilGrad.addColorStop(0, `rgba(15, 23, 42, ${veilAlpha.toFixed(2)})`);
+      veilGrad.addColorStop(0.65, `rgba(15, 23, 42, ${(veilAlpha * 0.65).toFixed(2)})`);
+      veilGrad.addColorStop(1, "rgba(15, 23, 42, 0)");
+
+      ctx.save();
+      ctx.fillStyle = veilGrad;
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y, lm.radius + 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     // Landmark label
     ctx.font = "600 12px system-ui, sans-serif";
     ctx.textAlign = "center";
@@ -1147,8 +1166,13 @@ function drawHUD() {
       20
     );
   } else if (gameState.phase === GAME_STATES.PLAYING) {
-    ctx.fillStyle = "#94a3b8";
-    ctx.fillText("Landmarks Hidden", 435, 20);
+    if (gameState.landmarkAlpha > 0.05) {
+      ctx.fillStyle = "#f59e0b";
+      ctx.fillText("Landmarks Fading...", 435, 20);
+    } else {
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("Landmarks Hidden", 435, 20);
+    }
   }
 
   ctx.fillStyle = "#cbd5e1";
