@@ -1,4 +1,4 @@
-// Memory Landmark — HTML5 Canvas & JavaScript Foundation
+// Memory Landmark — 2D Adventure Environment
 
 // ---------------------------------------------------------------------------
 // 1. Canvas Setup & Dimensions
@@ -8,6 +8,14 @@ const ctx = canvas.getContext("2d");
 
 const GAME_WIDTH = 960;
 const GAME_HEIGHT = 600;
+
+const WALL_THICKNESS = 44;
+const WORLD_BOUNDS = {
+  left: WALL_THICKNESS,
+  right: GAME_WIDTH - WALL_THICKNESS,
+  top: WALL_THICKNESS + 36, // leave room for HUD bar
+  bottom: GAME_HEIGHT - WALL_THICKNESS,
+};
 
 function setupCanvas() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -20,7 +28,7 @@ setupCanvas();
 window.addEventListener("resize", setupCanvas);
 
 // ---------------------------------------------------------------------------
-// 2. Basic Game State Variables
+// 2. Game State & World Data
 // ---------------------------------------------------------------------------
 const GAME_STATES = {
   TITLE: "title",
@@ -28,6 +36,84 @@ const GAME_STATES = {
   PAUSED: "paused",
   GAMEOVER: "gameover",
 };
+
+const LANDMARKS = [
+  { id: "shrine", name: "Ancient Shrine", x: 480, y: 150, radius: 42, color: "#f59e0b" },
+  { id: "fountain", name: "Old Fountain", x: 480, y: 335, radius: 46, color: "#38bdf8" },
+  { id: "tower", name: "Watchtower", x: 165, y: 185, radius: 38, color: "#a78bfa" },
+  { id: "arch", name: "Stone Arch", x: 790, y: 185, radius: 40, color: "#34d399" },
+  { id: "sundial", name: "Sun Dial", x: 195, y: 470, radius: 34, color: "#fbbf24" },
+  { id: "obelisk", name: "Rune Obelisk", x: 775, y: 465, radius: 34, color: "#f472b6" },
+];
+
+const TREES = [
+  { x: 88, y: 120, r: 28, shade: 0 },
+  { x: 96, y: 285, r: 26, shade: 1 },
+  { x: 82, y: 355, r: 30, shade: 2 },
+  { x: 92, y: 505, r: 27, shade: 0 },
+  { x: 295, y: 120, r: 24, shade: 1 },
+  { x: 665, y: 120, r: 25, shade: 2 },
+  { x: 870, y: 122, r: 28, shade: 0 },
+  { x: 868, y: 290, r: 26, shade: 2 },
+  { x: 874, y: 365, r: 29, shade: 1 },
+  { x: 870, y: 510, r: 27, shade: 0 },
+  { x: 355, y: 515, r: 24, shade: 2 },
+  { x: 605, y: 515, r: 25, shade: 1 },
+];
+
+const STATUES = [
+  { x: 365, y: 255, r: 16, facing: 1 },
+  { x: 595, y: 255, r: 16, facing: -1 },
+  { x: 365, y: 420, r: 16, facing: 1 },
+  { x: 595, y: 420, r: 16, facing: -1 },
+];
+
+const RUIN_WALLS = [
+  // Broken courtyard walls (rect: x, y, w, h)
+  { x: 250, y: 240, w: 62, h: 18 },
+  { x: 250, y: 258, w: 18, h: 36 },
+  { x: 648, y: 240, w: 62, h: 18 },
+  { x: 692, y: 258, w: 18, h: 36 },
+  { x: 255, y: 398, w: 18, h: 42 },
+  { x: 687, y: 398, w: 18, h: 42 },
+];
+
+const RUIN_PILLARS = [
+  { x: 405, y: 145, r: 11 },
+  { x: 555, y: 145, r: 11 },
+  { x: 410, y: 488, r: 10 },
+  { x: 550, y: 488, r: 10 },
+];
+
+// Deterministic decorations (wildflowers, mossy rocks, fallen leaves)
+const FLOWERS = [
+  { x: 138, y: 245, c: "#fef08a" }, { x: 152, y: 256, c: "#f9a8d4" },
+  { x: 215, y: 345, c: "#bae6fd" }, { x: 228, y: 358, c: "#fef08a" },
+  { x: 322, y: 195, c: "#f9a8d4" }, { x: 335, y: 205, c: "#fef08a" },
+  { x: 630, y: 198, c: "#bae6fd" }, { x: 644, y: 185, c: "#fef08a" },
+  { x: 742, y: 342, c: "#f9a8d4" }, { x: 755, y: 352, c: "#bae6fd" },
+  { x: 822, y: 250, c: "#fef08a" }, { x: 280, y: 472, c: "#f9a8d4" },
+  { x: 680, y: 472, c: "#bae6fd" }, { x: 480, y: 515, c: "#fef08a" },
+];
+
+const ROCKS = [
+  { x: 135, y: 398, rx: 12, ry: 8 },
+  { x: 230, y: 130, rx: 14, ry: 9 },
+  { x: 730, y: 132, rx: 13, ry: 8 },
+  { x: 825, y: 400, rx: 12, ry: 8 },
+  { x: 440, y: 525, rx: 11, ry: 7 },
+  { x: 525, y: 528, rx: 10, ry: 6 },
+  { x: 315, y: 335, rx: 9, ry: 6 },
+  { x: 645, y: 335, rx: 9, ry: 6 },
+];
+
+const FIREFLIES = Array.from({ length: 18 }, (_, i) => ({
+  x: WORLD_BOUNDS.left + 40 + ((i * 173) % (WORLD_BOUNDS.right - WORLD_BOUNDS.left - 80)),
+  y: WORLD_BOUNDS.top + 30 + ((i * 97) % (WORLD_BOUNDS.bottom - WORLD_BOUNDS.top - 60)),
+  phase: i * 1.1,
+  speed: 0.7 + (i % 5) * 0.18,
+  radius: 1.5 + (i % 3) * 0.6,
+}));
 
 const gameState = {
   phase: GAME_STATES.TITLE,
@@ -37,13 +123,14 @@ const gameState = {
   lives: 3,
   elapsedTime: 0,
   lastClick: null,
+  nearbyLandmark: null,
   player: {
-    x: GAME_WIDTH / 2,
-    y: GAME_HEIGHT / 2,
-    radius: 16,
-    speed: 240,
+    x: 480,
+    y: 425,
+    radius: 13,
+    speed: 220,
   },
-  landmarks: [],
+  landmarks: LANDMARKS,
 };
 
 function resetGame() {
@@ -53,9 +140,9 @@ function resetGame() {
   gameState.lives = 3;
   gameState.elapsedTime = 0;
   gameState.lastClick = null;
-  gameState.player.x = GAME_WIDTH / 2;
-  gameState.player.y = GAME_HEIGHT / 2;
-  gameState.landmarks = [];
+  gameState.nearbyLandmark = null;
+  gameState.player.x = 480;
+  gameState.player.y = 425;
 }
 
 // ---------------------------------------------------------------------------
@@ -77,7 +164,6 @@ window.addEventListener("keydown", (event) => {
   }
 
   keys.add(event.code);
-
   if (event.repeat) return;
 
   if (
@@ -146,8 +232,33 @@ window.addEventListener("mouseup", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 5. Update & Render Logic
+// 5. Collision & Update Logic
 // ---------------------------------------------------------------------------
+function resolveCircleObstacle(player, ox, oy, oradius) {
+  const dx = player.x - ox;
+  const dy = player.y - oy;
+  const dist = Math.hypot(dx, dy);
+  const minDist = player.radius + oradius;
+  if (dist > 0 && dist < minDist) {
+    const push = minDist - dist;
+    player.x += (dx / dist) * push;
+    player.y += (dy / dist) * push;
+  }
+}
+
+function resolveRectObstacle(player, rect) {
+  const nearestX = Math.max(rect.x, Math.min(player.x, rect.x + rect.w));
+  const nearestY = Math.max(rect.y, Math.min(player.y, rect.y + rect.h));
+  const dx = player.x - nearestX;
+  const dy = player.y - nearestY;
+  const dist = Math.hypot(dx, dy);
+  if (dist > 0 && dist < player.radius) {
+    const push = player.radius - dist;
+    player.x += (dx / dist) * push;
+    player.y += (dy / dist) * push;
+  }
+}
+
 function update(dt) {
   if (gameState.phase === GAME_STATES.TITLE) {
     if (mouse.clicked) {
@@ -162,7 +273,7 @@ function update(dt) {
 
   gameState.elapsedTime += dt;
 
-  // Move player marker with WASD or Arrow keys
+  // Player movement
   let dx = 0;
   let dy = 0;
   if (keys.has("ArrowLeft") || keys.has("KeyA")) dx -= 1;
@@ -170,78 +281,571 @@ function update(dt) {
   if (keys.has("ArrowUp") || keys.has("KeyW")) dy -= 1;
   if (keys.has("ArrowDown") || keys.has("KeyS")) dy += 1;
 
+  const player = gameState.player;
   if (dx !== 0 || dy !== 0) {
-    const length = Math.hypot(dx, dy);
-    gameState.player.x += (dx / length) * gameState.player.speed * dt;
-    gameState.player.y += (dy / length) * gameState.player.speed * dt;
-
-    const r = gameState.player.radius;
-    gameState.player.x = Math.max(r, Math.min(GAME_WIDTH - r, gameState.player.x));
-    gameState.player.y = Math.max(r, Math.min(GAME_HEIGHT - r, gameState.player.y));
+    const len = Math.hypot(dx, dy);
+    player.x += (dx / len) * player.speed * dt;
+    player.y += (dy / len) * player.speed * dt;
   }
 
-  // Record mouse click position
+  // Solid obstacle collisions
+  for (const wall of RUIN_WALLS) {
+    resolveRectObstacle(player, wall);
+  }
+  for (const pillar of RUIN_PILLARS) {
+    resolveCircleObstacle(player, pillar.x, pillar.y, pillar.r);
+  }
+  for (const statue of STATUES) {
+    resolveCircleObstacle(player, statue.x, statue.y, statue.r);
+  }
+  for (const tree of TREES) {
+    resolveCircleObstacle(player, tree.x, tree.y, tree.r * 0.45);
+  }
+  // Fountain basin is solid at center
+  resolveCircleObstacle(player, 480, 335, 30);
+
+  // Clear movement boundaries
+  player.x = Math.max(
+    WORLD_BOUNDS.left + player.radius,
+    Math.min(WORLD_BOUNDS.right - player.radius, player.x)
+  );
+  player.y = Math.max(
+    WORLD_BOUNDS.top + player.radius,
+    Math.min(WORLD_BOUNDS.bottom - player.radius, player.y)
+  );
+
+  // Detect nearby landmark
+  let closest = null;
+  let closestDist = Infinity;
+  for (const lm of LANDMARKS) {
+    const d = Math.hypot(player.x - lm.x, player.y - lm.y);
+    if (d < lm.radius + 36 && d < closestDist) {
+      closest = lm;
+      closestDist = d;
+    }
+  }
+  gameState.nearbyLandmark = closest;
+
   if (mouse.clicked) {
     gameState.lastClick = { x: Math.round(mouse.x), y: Math.round(mouse.y) };
   }
 }
 
-function drawGrid() {
-  ctx.save();
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
-  ctx.lineWidth = 1;
+// ---------------------------------------------------------------------------
+// 6. Environment Rendering
+// ---------------------------------------------------------------------------
+function drawGround() {
+  // Base meadow
+  const grad = ctx.createRadialGradient(480, 330, 80, 480, 330, 560);
+  grad.addColorStop(0, "#3b5e3d");
+  grad.addColorStop(0.65, "#2d4a31");
+  grad.addColorStop(1, "#1e3322");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
-  const step = 48;
-  for (let x = step; x < GAME_WIDTH; x += step) {
+  // Subtle grass tufts
+  ctx.fillStyle = "rgba(134, 189, 114, 0.14)";
+  for (let i = 0; i < 65; i++) {
+    const gx = 60 + ((i * 137) % 840);
+    const gy = 95 + ((i * 89) % 455);
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, GAME_HEIGHT);
+    ctx.ellipse(gx, gy, 10 + (i % 4) * 3, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawStonePathways() {
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  const drawPathBase = (width, color) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+
+    // Central vertical axis (Shrine -> Fountain -> South)
+    ctx.beginPath();
+    ctx.moveTo(480, 150);
+    ctx.lineTo(480, 485);
+    ctx.stroke();
+
+    // Central horizontal axis (West -> Fountain -> East)
+    ctx.beginPath();
+    ctx.moveTo(165, 335);
+    ctx.lineTo(790, 335);
+    ctx.stroke();
+
+    // Northwest branch to Watchtower
+    ctx.beginPath();
+    ctx.moveTo(165, 335);
+    ctx.lineTo(165, 185);
+    ctx.stroke();
+
+    // Northeast branch to Stone Arch
+    ctx.beginPath();
+    ctx.moveTo(790, 335);
+    ctx.lineTo(790, 185);
+    ctx.stroke();
+
+    // Southwest branch to Sun Dial
+    ctx.beginPath();
+    ctx.moveTo(195, 335);
+    ctx.lineTo(195, 470);
+    ctx.stroke();
+
+    // Southeast branch to Rune Obelisk
+    ctx.beginPath();
+    ctx.moveTo(775, 335);
+    ctx.lineTo(775, 465);
+    ctx.stroke();
+  };
+
+  // Dirt edge, stone base, inner highlight
+  drawPathBase(54, "rgba(62, 54, 42, 0.7)");
+  drawPathBase(44, "#7c7567");
+  drawPathBase(36, "#968e7e");
+
+  // Central plaza circle
+  ctx.fillStyle = "rgba(62, 54, 42, 0.65)";
+  ctx.beginPath();
+  ctx.arc(480, 335, 96, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#8f8776";
+  ctx.beginPath();
+  ctx.arc(480, 335, 88, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "#686255";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(480, 335, 68, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Flagstone joints
+  ctx.strokeStyle = "rgba(58, 53, 44, 0.4)";
+  ctx.lineWidth = 1.5;
+  for (let y = 165; y < 480; y += 22) {
+    ctx.beginPath();
+    ctx.moveTo(462, y);
+    ctx.lineTo(498, y);
     ctx.stroke();
   }
-  for (let y = step; y < GAME_HEIGHT; y += step) {
+  for (let x = 180; x < 785; x += 26) {
     ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(GAME_WIDTH, y);
+    ctx.moveTo(x, 317);
+    ctx.lineTo(x, 353);
     ctx.stroke();
   }
   ctx.restore();
 }
 
+function drawBoundaryWalls() {
+  // Outer carved stone border representing clear movement boundaries
+  ctx.save();
+  ctx.fillStyle = "#3f3c38";
+  // Top
+  ctx.fillRect(0, 0, GAME_WIDTH, WORLD_BOUNDS.top);
+  // Bottom
+  ctx.fillRect(0, WORLD_BOUNDS.bottom, GAME_WIDTH, GAME_HEIGHT - WORLD_BOUNDS.bottom);
+  // Left
+  ctx.fillRect(0, 0, WORLD_BOUNDS.left, GAME_HEIGHT);
+  // Right
+  ctx.fillRect(WORLD_BOUNDS.right, 0, GAME_WIDTH - WORLD_BOUNDS.right, GAME_HEIGHT);
+
+  // Inner beveled wall lip
+  ctx.strokeStyle = "#78716c";
+  ctx.lineWidth = 6;
+  ctx.strokeRect(
+    WORLD_BOUNDS.left - 3,
+    WORLD_BOUNDS.top - 3,
+    WORLD_BOUNDS.right - WORLD_BOUNDS.left + 6,
+    WORLD_BOUNDS.bottom - WORLD_BOUNDS.top + 6
+  );
+
+  ctx.strokeStyle = "#292524";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(
+    WORLD_BOUNDS.left,
+    WORLD_BOUNDS.top,
+    WORLD_BOUNDS.right - WORLD_BOUNDS.left,
+    WORLD_BOUNDS.bottom - WORLD_BOUNDS.top
+  );
+
+  // Corner bastions
+  const corners = [
+    [WORLD_BOUNDS.left, WORLD_BOUNDS.top],
+    [WORLD_BOUNDS.right, WORLD_BOUNDS.top],
+    [WORLD_BOUNDS.left, WORLD_BOUNDS.bottom],
+    [WORLD_BOUNDS.right, WORLD_BOUNDS.bottom],
+  ];
+  for (const [cx, cy] of corners) {
+    ctx.fillStyle = "#57534e";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#a8a29e";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawDecorations() {
+  // Mossy rocks
+  for (const rock of ROCKS) {
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.25)";
+    ctx.beginPath();
+    ctx.ellipse(rock.x + 2, rock.y + 3, rock.rx, rock.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#71717a";
+    ctx.beginPath();
+    ctx.ellipse(rock.x, rock.y, rock.rx, rock.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#65a30d";
+    ctx.beginPath();
+    ctx.ellipse(rock.x - 3, rock.y - 2, rock.rx * 0.45, rock.ry * 0.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Wildflowers
+  for (const f of FLOWERS) {
+    ctx.fillStyle = f.c;
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#78350f";
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, 1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawRuins() {
+  // Broken walls
+  for (const w of RUIN_WALLS) {
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
+    ctx.fillRect(w.x + 4, w.y + 6, w.w, w.h);
+
+    ctx.fillStyle = "#6b665c";
+    ctx.fillRect(w.x, w.y, w.w, w.h);
+
+    ctx.fillStyle = "#9c9487";
+    ctx.fillRect(w.x + 2, w.y + 2, w.w - 4, Math.max(4, w.h - 6));
+
+    // Moss patch
+    ctx.fillStyle = "rgba(101, 163, 13, 0.45)";
+    ctx.fillRect(w.x + 4, w.y + 2, 12, 6);
+    ctx.restore();
+  }
+
+  // Ruin pillars
+  for (const p of RUIN_PILLARS) {
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
+    ctx.beginPath();
+    ctx.arc(p.x + 3, p.y + 5, p.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#78716c";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#d6d3d1";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r - 3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawStatues() {
+  for (const s of STATUES) {
+    ctx.save();
+    // Shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
+    ctx.beginPath();
+    ctx.ellipse(s.x + 4, s.y + 6, 18, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pedestal
+    ctx.fillStyle = "#57534e";
+    ctx.fillRect(s.x - 14, s.y - 12, 28, 24);
+    ctx.strokeStyle = "#a8a29e";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(s.x - 14, s.y - 12, 28, 24);
+
+    // Statue figure silhouette
+    ctx.fillStyle = "#d6d3d1";
+    ctx.beginPath();
+    ctx.arc(s.x, s.y - 6, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#a8a29e";
+    ctx.fillRect(s.x - 6, s.y + 1, 12, 10);
+
+    // Facing visor accent
+    ctx.fillStyle = "#44403c";
+    ctx.fillRect(s.x + s.facing * 2, s.y - 8, 3, 2);
+    ctx.restore();
+  }
+}
+
+function drawLandmarks(time) {
+  const pulse = 0.5 + 0.5 * Math.sin(time * 2.5);
+
+  for (const lm of LANDMARKS) {
+    const isNear = gameState.nearbyLandmark && gameState.nearbyLandmark.id === lm.id;
+
+    // Proximity glow ring
+    ctx.save();
+    ctx.strokeStyle = isNear ? lm.color : "rgba(255, 255, 255, 0.14)";
+    ctx.lineWidth = isNear ? 3 : 1.5;
+    ctx.beginPath();
+    ctx.arc(lm.x, lm.y, lm.radius + (isNear ? pulse * 5 : 0), 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (lm.id === "shrine") {
+      // Ancient Shrine: stepped platform + glowing crystal
+      ctx.fillStyle = "#57534e";
+      ctx.fillRect(lm.x - 32, lm.y - 26, 64, 52);
+      ctx.fillStyle = "#78716c";
+      ctx.fillRect(lm.x - 24, lm.y - 18, 48, 36);
+      ctx.fillStyle = "#f59e0b";
+      ctx.beginPath();
+      ctx.moveTo(lm.x, lm.y - 14);
+      ctx.lineTo(lm.x + 12, lm.y);
+      ctx.lineTo(lm.x, lm.y + 14);
+      ctx.lineTo(lm.x - 12, lm.y);
+      ctx.closePath();
+      ctx.fill();
+    } else if (lm.id === "fountain") {
+      // Old Fountain: concentric stone basin + rippling water
+      ctx.fillStyle = "#6b7280";
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y, 32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#0ea5e9";
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y, 25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(224, 242, 254, 0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y, 10 + pulse * 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#9ca3af";
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (lm.id === "tower") {
+      // Watchtower: octagonal stone base + roof
+      ctx.fillStyle = "#57534e";
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#6d28d9";
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#a78bfa";
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y, 7, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (lm.id === "arch") {
+      // Stone Arch: twin pillars + curved keystone beam
+      ctx.fillStyle = "#57534e";
+      ctx.fillRect(lm.x - 28, lm.y - 16, 14, 34);
+      ctx.fillRect(lm.x + 14, lm.y - 16, 14, 34);
+      ctx.fillStyle = "#a8a29e";
+      ctx.fillRect(lm.x - 32, lm.y - 22, 64, 12);
+      ctx.fillStyle = "#34d399";
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y - 16, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (lm.id === "sundial") {
+      // Sun Dial: carved disk + angled gnomon shadow
+      ctx.fillStyle = "#d6d3d1";
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#92400e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y, 17, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#451a03";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(lm.x, lm.y);
+      ctx.lineTo(lm.x + 11, lm.y - 11);
+      ctx.stroke();
+    } else if (lm.id === "obelisk") {
+      // Rune Obelisk: stone base + glowing diamond rune
+      ctx.fillStyle = "#52525b";
+      ctx.fillRect(lm.x - 16, lm.y - 16, 32, 32);
+      ctx.fillStyle = "#27272a";
+      ctx.beginPath();
+      ctx.moveTo(lm.x, lm.y - 12);
+      ctx.lineTo(lm.x + 10, lm.y);
+      ctx.lineTo(lm.x, lm.y + 12);
+      ctx.lineTo(lm.x - 10, lm.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#f472b6";
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y, 4 + pulse * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Landmark label
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = isNear ? "#ffffff" : "rgba(241, 245, 249, 0.85)";
+    ctx.fillText(lm.name, lm.x, lm.y + lm.radius + 14);
+    ctx.restore();
+  }
+}
+
+function drawTrees(time) {
+  const palettes = [
+    ["#14532d", "#166534", "#22c55e"],
+    ["#1b4332", "#2d6a4f", "#52b788"],
+    ["#1e3a2f", "#2f5d42", "#4d9e64"],
+  ];
+
+  for (let i = 0; i < TREES.length; i++) {
+    const t = TREES[i];
+    const [dark, mid, light] = palettes[t.shade];
+    const sway = Math.sin(time * 1.4 + i) * 1.8;
+
+    ctx.save();
+    // Ground shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+    ctx.beginPath();
+    ctx.ellipse(t.x + 5, t.y + 7, t.r, t.r * 0.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Trunk hint
+    ctx.fillStyle = "#5c3d2e";
+    ctx.beginPath();
+    ctx.arc(t.x, t.y + 3, t.r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Layered canopy
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.arc(t.x + sway * 0.4, t.y, t.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = mid;
+    ctx.beginPath();
+    ctx.arc(t.x - 3 + sway * 0.7, t.y - 3, t.r * 0.78, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = light;
+    ctx.beginPath();
+    ctx.arc(t.x - 6 + sway, t.y - 6, t.r * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawFireflies(time) {
+  ctx.save();
+  for (const f of FIREFLIES) {
+    const fx = f.x + Math.sin(time * f.speed + f.phase) * 14;
+    const fy = f.y + Math.cos(time * f.speed * 0.8 + f.phase) * 10;
+    const alpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(time * 2.2 + f.phase));
+
+    ctx.fillStyle = `rgba(254, 240, 138, ${alpha.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(fx, fy, f.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawPlayer() {
+  const p = gameState.player;
+  ctx.save();
+  // Shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y + 10, p.radius * 0.9, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Cloak / body
+  ctx.fillStyle = "#f59e0b";
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#fef3c7";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Inner cap accent
+  ctx.fillStyle = "#78350f";
+  ctx.beginPath();
+  ctx.arc(p.x, p.y - 2, p.radius * 0.42, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawHUD() {
   ctx.save();
-  ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
-  ctx.fillRect(16, 14, GAME_WIDTH - 32, 42);
+  ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
+  ctx.fillRect(0, 0, GAME_WIDTH, 40);
 
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.2)";
-  ctx.strokeRect(16, 14, GAME_WIDTH - 32, 42);
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+  ctx.beginPath();
+  ctx.moveTo(0, 40);
+  ctx.lineTo(GAME_WIDTH, 40);
+  ctx.stroke();
 
   ctx.fillStyle = "#e2e8f0";
-  ctx.font = "600 14px system-ui, sans-serif";
+  ctx.font = "600 13px system-ui, sans-serif";
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  ctx.fillText(`State: ${gameState.phase.toUpperCase()}`, 30, 35);
-  ctx.fillText(`Score: ${gameState.score}`, 200, 35);
-  ctx.fillText(`Level: ${gameState.level}`, 320, 35);
-  ctx.fillText(`Lives: ${gameState.lives}`, 430, 35);
+  ctx.fillText(`State: ${gameState.phase.toUpperCase()}`, 18, 20);
+  ctx.fillText(`Score: ${gameState.score}`, 160, 20);
+  ctx.fillText(`Level: ${gameState.level}`, 255, 20);
+  ctx.fillText(`Lives: ${gameState.lives}`, 340, 20);
 
+  if (gameState.nearbyLandmark) {
+    ctx.fillStyle = gameState.nearbyLandmark.color;
+    ctx.fillText(`Near: ${gameState.nearbyLandmark.name}`, 435, 20);
+  }
+
+  ctx.fillStyle = "#cbd5e1";
   ctx.textAlign = "right";
   const clickText = gameState.lastClick
     ? `Click: (${gameState.lastClick.x}, ${gameState.lastClick.y})`
     : "Click: none";
   ctx.fillText(
     `Mouse: (${Math.round(mouse.x)}, ${Math.round(mouse.y)})  |  ${clickText}`,
-    GAME_WIDTH - 30,
-    35
+    GAME_WIDTH - 18,
+    20
   );
   ctx.restore();
 }
 
 function render() {
-  // Background
-  ctx.fillStyle = "#0f172a";
-  ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+  const time = gameState.elapsedTime;
 
-  drawGrid();
+  drawGround();
+  drawStonePathways();
+  drawDecorations();
+  drawBoundaryWalls();
+  drawRuins();
+  drawStatues();
+  drawLandmarks(time);
 
   // Last click marker
   if (gameState.lastClick) {
@@ -249,33 +853,18 @@ function render() {
     ctx.strokeStyle = "#38bdf8";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(gameState.lastClick.x, gameState.lastClick.y, 12, 0, Math.PI * 2);
+    ctx.arc(gameState.lastClick.x, gameState.lastClick.y, 10, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
 
-  // Player marker
-  ctx.save();
-  ctx.fillStyle = "#f59e0b";
-  ctx.beginPath();
-  ctx.arc(
-    gameState.player.x,
-    gameState.player.y,
-    gameState.player.radius,
-    0,
-    Math.PI * 2
-  );
-  ctx.fill();
-  ctx.strokeStyle = "#fef3c7";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.restore();
-
+  drawPlayer();
+  drawTrees(time);
+  drawFireflies(time);
   drawHUD();
 
-  // Overlays for Title / Paused / Game Over
   if (gameState.phase === GAME_STATES.TITLE) {
-    drawOverlay("Memory Landmark", "Press Enter, Space, or Click to Start");
+    drawOverlay("Memory Landmark", "Explore the ancient ruins — Press Enter, Space, or Click");
   } else if (gameState.phase === GAME_STATES.PAUSED) {
     drawOverlay("Paused", "Press P or Escape to Resume");
   } else if (gameState.phase === GAME_STATES.GAMEOVER) {
@@ -285,7 +874,7 @@ function render() {
 
 function drawOverlay(title, subtitle) {
   ctx.save();
-  ctx.fillStyle = "rgba(2, 6, 23, 0.65)";
+  ctx.fillStyle = "rgba(2, 6, 23, 0.62)";
   ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
   ctx.textAlign = "center";
@@ -294,14 +883,14 @@ function drawOverlay(title, subtitle) {
   ctx.font = "700 44px system-ui, sans-serif";
   ctx.fillText(title, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20);
 
-  ctx.fillStyle = "#94a3b8";
+  ctx.fillStyle = "#cbd5e1";
   ctx.font = "500 18px system-ui, sans-serif";
   ctx.fillText(subtitle, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 28);
   ctx.restore();
 }
 
 // ---------------------------------------------------------------------------
-// 6. Game Loop
+// 7. Game Loop
 // ---------------------------------------------------------------------------
 let lastTimestamp = 0;
 
@@ -312,9 +901,7 @@ function gameLoop(timestamp) {
   update(dt);
   render();
 
-  // Reset single-frame input flags
   mouse.clicked = false;
-
   requestAnimationFrame(gameLoop);
 }
 
