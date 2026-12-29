@@ -150,6 +150,93 @@ const FLOWERS = Array.from({ length: 34 }, (_, i) => ({
   c: ["#fef08a", "#f9a8d4", "#bae6fd"][i % 3],
 }));
 
+const HAZARDS = [
+  // Patrolling Guards
+  {
+    id: "guard_north",
+    name: "Temple Guard",
+    type: "guard",
+    pattern: "patrol",
+    waypoints: [{ x: 640, y: 310 }, { x: 960, y: 310 }],
+    speed: 95,
+    radius: 15,
+    x: 640,
+    y: 310,
+    wpIndex: 1,
+    angle: 0,
+  },
+  {
+    id: "guard_south",
+    name: "Courtyard Guard",
+    type: "guard",
+    pattern: "patrol",
+    waypoints: [{ x: 640, y: 760 }, { x: 960, y: 760 }],
+    speed: 105,
+    radius: 15,
+    x: 960,
+    y: 760,
+    wpIndex: 0,
+    angle: Math.PI,
+  },
+  // Rolling Stones
+  {
+    id: "boulder_west",
+    name: "Rolling Stone",
+    type: "boulder",
+    pattern: "patrol",
+    waypoints: [{ x: 210, y: 380 }, { x: 210, y: 720 }],
+    speed: 130,
+    radius: 16,
+    x: 210,
+    y: 380,
+    wpIndex: 1,
+    angle: 0,
+  },
+  {
+    id: "boulder_east",
+    name: "Rolling Stone",
+    type: "boulder",
+    pattern: "patrol",
+    waypoints: [{ x: 1390, y: 360 }, { x: 1390, y: 730 }],
+    speed: 135,
+    radius: 16,
+    x: 1390,
+    y: 730,
+    wpIndex: 0,
+    angle: 0,
+  },
+  // Moving Traps (orbiting & oscillating)
+  {
+    id: "trap_plaza",
+    name: "Spinning Trap",
+    type: "trap",
+    pattern: "orbit",
+    cx: 800,
+    cy: 550,
+    rx: 128,
+    ry: 128,
+    speed: 1.35,
+    phase: 0,
+    radius: 14,
+    x: 928,
+    y: 550,
+    angle: 0,
+  },
+  {
+    id: "trap_temple",
+    name: "Rune Blade",
+    type: "trap",
+    pattern: "patrol",
+    waypoints: [{ x: 350, y: 400 }, { x: 560, y: 400 }],
+    speed: 145,
+    radius: 13,
+    x: 350,
+    y: 400,
+    wpIndex: 1,
+    angle: 0,
+  },
+];
+
 const FIREFLIES = Array.from({ length: 36 }, (_, i) => ({
   x: WORLD_BOUNDS.left + 40 + ((i * 223) % (WORLD_WIDTH - 120)),
   y: WORLD_BOUNDS.top + 30 + ((i * 149) % (WORLD_HEIGHT - 120)),
@@ -191,6 +278,7 @@ const gameState = {
     facing: "down",
     isMoving: false,
     walkCycle: 0,
+    invulnTimer: 0,
   },
   landmarks: LANDMARKS,
 };
@@ -383,6 +471,7 @@ function resetGame() {
   gameState.player.facing = "down";
   gameState.player.isMoving = false;
   gameState.player.walkCycle = 0;
+  gameState.player.invulnTimer = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -658,6 +747,65 @@ function update(dt) {
     WORLD_BOUNDS.top + player.radius,
     Math.min(WORLD_BOUNDS.bottom - player.radius, player.y)
   );
+
+  // Update moving hazards
+  if (player.invulnTimer > 0) {
+    player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+  }
+
+  for (const h of HAZARDS) {
+    if (h.pattern === "patrol") {
+      const targetWp = h.waypoints[h.wpIndex];
+      const hdx = targetWp.x - h.x;
+      const hdy = targetWp.y - h.y;
+      const dist = Math.hypot(hdx, hdy);
+      if (dist < 4) {
+        h.wpIndex = (h.wpIndex + 1) % h.waypoints.length;
+      } else {
+        h.x += (hdx / dist) * h.speed * dt;
+        h.y += (hdy / dist) * h.speed * dt;
+        if (h.type === "guard") {
+          h.angle = Math.atan2(hdy, hdx);
+        } else {
+          h.angle += dt * 5;
+        }
+      }
+    } else if (h.pattern === "orbit") {
+      h.phase += h.speed * dt;
+      h.x = h.cx + Math.cos(h.phase) * h.rx;
+      h.y = h.cy + Math.sin(h.phase) * h.ry;
+      h.angle += dt * 7;
+    }
+
+    // Hazard collision with player during recall phase
+    if (gameState.phase === GAME_STATES.PLAYING && player.invulnTimer <= 0) {
+      const hitDist = Math.hypot(player.x - h.x, player.y - h.y);
+      if (hitDist < player.radius + h.radius - 2) {
+        gameState.lives -= 1;
+        player.invulnTimer = 1.4;
+        gameState.selectionRings.push({
+          x: player.x,
+          y: player.y,
+          color: "#f87171",
+          timer: 0.7,
+          duration: 0.7,
+          isCorrect: false,
+        });
+        gameState.feedback = {
+          text: `Hit by ${h.name}! (${gameState.lives} left)`,
+          color: "#f87171",
+          timer: 1.5,
+          x: player.x,
+          y: player.y - 30,
+        };
+        if (gameState.lives <= 0) {
+          gameState.failureReason = `Defeated by ${h.name}!`;
+          gameState.phase = GAME_STATES.GAMEOVER;
+          gameState.landmarkAlpha = 1;
+        }
+      }
+    }
+  }
 
   // Smooth camera follow
   const targetCamX = Math.max(0, Math.min(WORLD_WIDTH - GAME_WIDTH, player.x - GAME_WIDTH / 2));
@@ -1334,8 +1482,78 @@ function drawFireflies(time) {
   ctx.restore();
 }
 
+function drawHazards() {
+  for (const h of HAZARDS) {
+    ctx.save();
+    ctx.translate(h.x, h.y);
+
+    // Shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.beginPath();
+    ctx.ellipse(0, 10, h.radius * 0.9, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (h.type === "guard") {
+      ctx.rotate(h.angle);
+      // Guard armor & helmet
+      ctx.fillStyle = "#991b1b";
+      ctx.beginPath();
+      ctx.arc(0, 0, h.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#fca5a5";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Spear pointing forward
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(4, 6);
+      ctx.lineTo(h.radius + 10, 6);
+      ctx.stroke();
+    } else if (h.type === "boulder") {
+      ctx.rotate(h.angle);
+      ctx.fillStyle = "#78716c";
+      ctx.beginPath();
+      ctx.arc(0, 0, h.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#d6d3d1";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Cracks to show rolling
+      ctx.strokeStyle = "#44403c";
+      ctx.beginPath();
+      ctx.moveTo(-8, -4);
+      ctx.lineTo(5, 6);
+      ctx.moveTo(4, -7);
+      ctx.lineTo(-3, 7);
+      ctx.stroke();
+    } else if (h.type === "trap") {
+      ctx.rotate(h.angle);
+      ctx.fillStyle = "#e11d48";
+      for (let i = 0; i < 4; i++) {
+        ctx.rotate(Math.PI / 2);
+        ctx.beginPath();
+        ctx.moveTo(0, -h.radius - 4);
+        ctx.lineTo(5, 0);
+        ctx.lineTo(-5, 0);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}
+
 function drawPlayer() {
   const p = gameState.player;
+  if (p.invulnTimer > 0 && Math.floor(p.invulnTimer * 12) % 2 === 0) {
+    return; // Blink while invulnerable
+  }
   const swing = p.isMoving ? Math.sin(p.walkCycle) : 0;
   const bob = p.isMoving
     ? Math.abs(Math.sin(p.walkCycle)) * 2.5
@@ -1543,6 +1761,7 @@ function render() {
     ctx.restore();
   }
 
+  drawHazards();
   drawPlayer();
   drawTrees(time);
   drawFireflies(time);
