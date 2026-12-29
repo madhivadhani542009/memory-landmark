@@ -137,6 +137,7 @@ const gameState = {
   targetLandmark: null,
   foundLandmarks: new Set(),
   feedback: null, // { text, color, timer, x, y }
+  selectionRings: [], // { x, y, color, timer, duration, isCorrect }
   lastClick: null,
   nearbyLandmark: null,
   player: {
@@ -193,6 +194,14 @@ function submitRecallAttempt(gx, gy) {
       gameState.highScore = gameState.score;
     }
     gameState.foundLandmarks.add(target.id);
+    gameState.selectionRings.push({
+      x: target.x,
+      y: target.y,
+      color: "#4ade80",
+      timer: 0.7,
+      duration: 0.7,
+      isCorrect: true,
+    });
     gameState.feedback = {
       text: `Found ${target.name}! +${points}`,
       color: "#4ade80",
@@ -203,6 +212,14 @@ function submitRecallAttempt(gx, gy) {
     pickNextTarget();
   } else {
     gameState.lives -= 1;
+    gameState.selectionRings.push({
+      x: gx,
+      y: gy,
+      color: "#f87171",
+      timer: 0.75,
+      duration: 0.75,
+      isCorrect: false,
+    });
     gameState.feedback = {
       text: `Wrong spot! (${gameState.lives} left)`,
       color: "#f87171",
@@ -229,6 +246,7 @@ function resetGame() {
   gameState.targetLandmark = null;
   gameState.foundLandmarks.clear();
   gameState.feedback = null;
+  gameState.selectionRings = [];
   gameState.lastClick = null;
   gameState.nearbyLandmark = null;
   gameState.player.x = 480;
@@ -404,6 +422,14 @@ function update(dt) {
     gameState.feedback.timer -= dt;
     if (gameState.feedback.timer <= 0) {
       gameState.feedback = null;
+    }
+  }
+
+  // Update selection ring bursts
+  for (let i = gameState.selectionRings.length - 1; i >= 0; i--) {
+    gameState.selectionRings[i].timer -= dt;
+    if (gameState.selectionRings[i].timer <= 0) {
+      gameState.selectionRings.splice(i, 1);
     }
   }
 
@@ -1354,6 +1380,48 @@ function render() {
   drawPlayer();
   drawTrees(time);
   drawFireflies(time);
+
+  // Interactive selection reticle at mouse position during recall phase
+  if (gameState.phase === GAME_STATES.PLAYING && gameState.landmarkAlpha < 0.85) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(mouse.x, mouse.y, 18, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(mouse.x - 6, mouse.y);
+    ctx.lineTo(mouse.x + 6, mouse.y);
+    ctx.moveTo(mouse.x, mouse.y - 6);
+    ctx.lineTo(mouse.x, mouse.y + 6);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Selection ring bursts (correct = green pulse, incorrect = red X pulse)
+  for (const ring of gameState.selectionRings) {
+    const progress = 1 - ring.timer / ring.duration;
+    const radius = 14 + progress * (ring.isCorrect ? 52 : 34);
+    const alpha = Math.max(0, 1 - progress);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = ring.color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    if (!ring.isCorrect) {
+      ctx.beginPath();
+      ctx.moveTo(ring.x - 10, ring.y - 10);
+      ctx.lineTo(ring.x + 10, ring.y + 10);
+      ctx.moveTo(ring.x + 10, ring.y - 10);
+      ctx.lineTo(ring.x - 10, ring.y + 10);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   // Floating feedback message
   if (gameState.feedback) {
