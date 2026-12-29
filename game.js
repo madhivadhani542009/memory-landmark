@@ -35,6 +35,7 @@ const GAME_STATES = {
   MEMORIZE: "memorize",
   PLAYING: "playing",
   PAUSED: "paused",
+  VICTORY: "victory",
   GAMEOVER: "gameover",
 };
 
@@ -134,6 +135,9 @@ const gameState = {
   objectiveTime: 0,
   visibilityDuration: 8,
   visibilityTimer: 8,
+  recallDuration: 35,
+  recallTimer: 35,
+  failureReason: "",
   landmarkAlpha: 1,
   targetSequence: [], // [firstLandmark, secondLandmark]
   sequenceIndex: 0,
@@ -240,14 +244,26 @@ function submitRecallAttempt(gx, gy) {
         y: target.y - 44,
       };
     } else {
-      gameState.feedback = {
-        text: `Sequence Complete! +${points} (Acc +${accuracyBonus}, Speed +${speedBonus})`,
-        color: "#4ade80",
-        timer: 1.8,
-        x: target.x,
-        y: target.y - 44,
-      };
-      pickNextTarget();
+      if (gameState.level === 1) {
+        gameState.phase = GAME_STATES.VICTORY;
+        gameState.landmarkAlpha = 1;
+        gameState.feedback = {
+          text: `Level 1 Complete! +${points}`,
+          color: "#4ade80",
+          timer: 2.0,
+          x: target.x,
+          y: target.y - 44,
+        };
+      } else {
+        gameState.feedback = {
+          text: `Sequence Complete! +${points} (Acc +${accuracyBonus}, Speed +${speedBonus})`,
+          color: "#4ade80",
+          timer: 1.8,
+          x: target.x,
+          y: target.y - 44,
+        };
+        pickNextTarget();
+      }
     }
   } else {
     gameState.lives -= 1;
@@ -267,6 +283,7 @@ function submitRecallAttempt(gx, gy) {
       y: gy - 26,
     };
     if (gameState.lives <= 0) {
+      gameState.failureReason = "Out of attempts!";
       gameState.phase = GAME_STATES.GAMEOVER;
       gameState.landmarkAlpha = 1; // Reveal all landmarks on game over
     }
@@ -282,6 +299,9 @@ function resetGame() {
   gameState.objectiveTime = 0;
   gameState.visibilityDuration = 8;
   gameState.visibilityTimer = gameState.visibilityDuration;
+  gameState.recallDuration = 35;
+  gameState.recallTimer = gameState.recallDuration;
+  gameState.failureReason = "";
   gameState.landmarkAlpha = 1;
   gameState.targetSequence = [];
   gameState.sequenceIndex = 0;
@@ -321,7 +341,9 @@ window.addEventListener("keydown", (event) => {
   if (event.repeat) return;
 
   if (
-    gameState.phase === GAME_STATES.TITLE &&
+    (gameState.phase === GAME_STATES.TITLE ||
+      gameState.phase === GAME_STATES.VICTORY ||
+      gameState.phase === GAME_STATES.GAMEOVER) &&
     (event.code === "Enter" || event.code === "Space")
   ) {
     resetGame();
@@ -429,7 +451,11 @@ function resolveRectObstacle(player, rect) {
 }
 
 function update(dt) {
-  if (gameState.phase === GAME_STATES.TITLE) {
+  if (
+    gameState.phase === GAME_STATES.TITLE ||
+    gameState.phase === GAME_STATES.VICTORY ||
+    gameState.phase === GAME_STATES.GAMEOVER
+  ) {
     if (mouse.clicked) {
       resetGame();
     }
@@ -458,6 +484,12 @@ function update(dt) {
     gameState.landmarkAlpha = Math.max(0, gameState.landmarkAlpha - dt * 0.55);
     if (gameState.landmarkAlpha < 0.85) {
       gameState.objectiveTime += dt;
+      gameState.recallTimer = Math.max(0, gameState.recallTimer - dt);
+      if (gameState.recallTimer <= 0) {
+        gameState.failureReason = "Time's up!";
+        gameState.phase = GAME_STATES.GAMEOVER;
+        gameState.landmarkAlpha = 1;
+      }
     }
   }
 
@@ -1373,8 +1405,8 @@ function drawHUD() {
     ctx.fillStyle = ratio < 0.3 ? "#f87171" : "#fbbf24";
     ctx.fillText(`Timer: ${gameState.visibilityTimer.toFixed(1)}s`, 405, 20);
   } else if (gameState.phase === GAME_STATES.PLAYING) {
-    ctx.fillStyle = "#cbd5e1";
-    ctx.fillText(`Time: ${gameState.objectiveTime.toFixed(1)}s`, 405, 20);
+    ctx.fillStyle = gameState.recallTimer < 8 ? "#f87171" : "#cbd5e1";
+    ctx.fillText(`Time Left: ${gameState.recallTimer.toFixed(1)}s`, 398, 20);
   }
 
   // Current Objective (right-aligned)
@@ -1499,19 +1531,29 @@ function render() {
     drawOverlay("Memory Landmark", "Explore the ancient ruins — Press Enter, Space, or Click");
   } else if (gameState.phase === GAME_STATES.PAUSED) {
     drawOverlay("Paused", "Press P or Escape to Resume");
+  } else if (gameState.phase === GAME_STATES.VICTORY) {
+    drawOverlay(
+      "Level 1 Victory!",
+      `Score: ${gameState.score}  •  High Score: ${gameState.highScore}  —  Press Enter, Space, or Click to Play Again`,
+      "#4ade80"
+    );
   } else if (gameState.phase === GAME_STATES.GAMEOVER) {
-    drawOverlay("Game Over", "Press R to Restart");
+    drawOverlay(
+      "Mission Failed",
+      `${gameState.failureReason}  •  Score: ${gameState.score}  —  Press Enter, Space, R, or Click to Retry`,
+      "#f87171"
+    );
   }
 }
 
-function drawOverlay(title, subtitle) {
+function drawOverlay(title, subtitle, titleColor = "#f8fafc") {
   ctx.save();
-  ctx.fillStyle = "rgba(2, 6, 23, 0.62)";
+  ctx.fillStyle = "rgba(2, 6, 23, 0.7)";
   ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "#f8fafc";
+  ctx.fillStyle = titleColor;
   ctx.font = "700 44px system-ui, sans-serif";
   ctx.fillText(title, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20);
 
