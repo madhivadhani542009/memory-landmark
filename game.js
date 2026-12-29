@@ -32,6 +32,7 @@ window.addEventListener("resize", setupCanvas);
 // ---------------------------------------------------------------------------
 const GAME_STATES = {
   TITLE: "title",
+  MEMORIZE: "memorize",
   PLAYING: "playing",
   PAUSED: "paused",
   GAMEOVER: "gameover",
@@ -124,6 +125,9 @@ const gameState = {
   level: 1,
   lives: 3,
   elapsedTime: 0,
+  visibilityDuration: 8,
+  visibilityTimer: 8,
+  landmarkAlpha: 1,
   lastClick: null,
   nearbyLandmark: null,
   player: {
@@ -143,11 +147,14 @@ const gameState = {
 };
 
 function resetGame() {
-  gameState.phase = GAME_STATES.PLAYING;
+  gameState.phase = GAME_STATES.MEMORIZE;
   gameState.score = 0;
   gameState.level = 1;
   gameState.lives = 3;
   gameState.elapsedTime = 0;
+  gameState.visibilityDuration = 8;
+  gameState.visibilityTimer = gameState.visibilityDuration;
+  gameState.landmarkAlpha = 1;
   gameState.lastClick = null;
   gameState.nearbyLandmark = null;
   gameState.player.x = 480;
@@ -185,11 +192,19 @@ window.addEventListener("keydown", (event) => {
     (event.code === "Enter" || event.code === "Space")
   ) {
     resetGame();
+  } else if (
+    gameState.phase === GAME_STATES.MEMORIZE &&
+    (event.code === "Enter" || event.code === "Space")
+  ) {
+    // Allow player to finish memorizing early
+    gameState.visibilityTimer = 0;
+    gameState.phase = GAME_STATES.PLAYING;
   } else if (event.code === "KeyP" || event.code === "Escape") {
-    if (gameState.phase === GAME_STATES.PLAYING) {
+    if (gameState.phase === GAME_STATES.PLAYING || gameState.phase === GAME_STATES.MEMORIZE) {
+      gameState.previousPhase = gameState.phase;
       gameState.phase = GAME_STATES.PAUSED;
     } else if (gameState.phase === GAME_STATES.PAUSED) {
-      gameState.phase = GAME_STATES.PLAYING;
+      gameState.phase = gameState.previousPhase || GAME_STATES.PLAYING;
     }
   } else if (event.code === "KeyR") {
     resetGame();
@@ -281,11 +296,26 @@ function update(dt) {
     return;
   }
 
-  if (gameState.phase !== GAME_STATES.PLAYING) {
+  if (
+    gameState.phase !== GAME_STATES.PLAYING &&
+    gameState.phase !== GAME_STATES.MEMORIZE
+  ) {
     return;
   }
 
   gameState.elapsedTime += dt;
+
+  // Visibility timer countdown during memorize phase
+  if (gameState.phase === GAME_STATES.MEMORIZE) {
+    gameState.visibilityTimer = Math.max(0, gameState.visibilityTimer - dt);
+    gameState.landmarkAlpha = 1;
+    if (gameState.visibilityTimer <= 0) {
+      gameState.phase = GAME_STATES.PLAYING;
+    }
+  } else if (gameState.phase === GAME_STATES.PLAYING) {
+    // Smoothly fade landmarks out after the visibility timer expires
+    gameState.landmarkAlpha = Math.max(0, gameState.landmarkAlpha - dt * 1.4);
+  }
 
   // Smooth player movement (acceleration + friction)
   let ix = 0;
@@ -650,14 +680,29 @@ function drawStatues() {
 
 function drawLandmarks(time) {
   const pulse = 0.5 + 0.5 * Math.sin(time * 2.5);
+  const alpha = gameState.landmarkAlpha;
 
   for (const lm of LANDMARKS) {
     const isNear = gameState.nearbyLandmark && gameState.nearbyLandmark.id === lm.id;
 
+    // When hidden, draw only a subtle faded marker ring so players can still navigate
+    if (alpha < 0.05) {
+      ctx.save();
+      ctx.strokeStyle = isNear ? "rgba(248, 250, 252, 0.35)" : "rgba(255, 255, 255, 0.06)";
+      ctx.lineWidth = isNear ? 2 : 1;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(lm.x, lm.y, 16, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      continue;
+    }
+
     // Proximity glow ring
     ctx.save();
-    ctx.strokeStyle = isNear ? lm.color : "rgba(255, 255, 255, 0.14)";
-    ctx.lineWidth = isNear ? 3 : 1.5;
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = isNear || gameState.phase === GAME_STATES.MEMORIZE ? lm.color : "rgba(255, 255, 255, 0.14)";
+    ctx.lineWidth = isNear || gameState.phase === GAME_STATES.MEMORIZE ? 2.5 : 1.5;
     ctx.beginPath();
     ctx.arc(lm.x, lm.y, lm.radius + (isNear ? pulse * 5 : 0), 0, Math.PI * 2);
     ctx.stroke();
@@ -1090,9 +1135,20 @@ function drawHUD() {
   ctx.fillText(`Level: ${gameState.level}`, 255, 20);
   ctx.fillText(`Lives: ${gameState.lives}`, 340, 20);
 
-  if (gameState.nearbyLandmark) {
+  if (gameState.nearbyLandmark && gameState.landmarkAlpha > 0.2) {
     ctx.fillStyle = gameState.nearbyLandmark.color;
     ctx.fillText(`Near: ${gameState.nearbyLandmark.name}`, 435, 20);
+  } else if (gameState.phase === GAME_STATES.MEMORIZE) {
+    const ratio = gameState.visibilityTimer / gameState.visibilityDuration;
+    ctx.fillStyle = ratio < 0.3 ? "#f87171" : "#fbbf24";
+    ctx.fillText(
+      `MEMORIZE: ${gameState.visibilityTimer.toFixed(1)}s`,
+      435,
+      20
+    );
+  } else if (gameState.phase === GAME_STATES.PLAYING) {
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillText("Landmarks Hidden", 435, 20);
   }
 
   ctx.fillStyle = "#cbd5e1";
@@ -1105,6 +1161,15 @@ function drawHUD() {
     GAME_WIDTH - 18,
     20
   );
+
+  // Visibility countdown bar along bottom of HUD during memorize phase
+  if (gameState.phase === GAME_STATES.MEMORIZE) {
+    const ratio = Math.max(0, gameState.visibilityTimer / gameState.visibilityDuration);
+    ctx.fillStyle = "rgba(30, 41, 59, 0.9)";
+    ctx.fillRect(0, 37, GAME_WIDTH, 4);
+    ctx.fillStyle = ratio < 0.3 ? "#ef4444" : "#f59e0b";
+    ctx.fillRect(0, 37, GAME_WIDTH * ratio, 4);
+  }
   ctx.restore();
 }
 
