@@ -253,8 +253,8 @@ const gameState = {
   lives: 3,
   elapsedTime: 0,
   objectiveTime: 0,
-  visibilityDuration: 8,
-  visibilityTimer: 8,
+  visibilityDuration: 5,
+  visibilityTimer: 5,
   recallDuration: 35,
   recallTimer: 35,
   failureReason: "",
@@ -332,17 +332,13 @@ function pickNextTarget() {
     return;
   }
 
-  // Pick a 2-step sequence from remaining landmarks
+  // Pick 2 targets on Level 1, and 3-4 targets on higher levels
+  const targetCount = Math.min(4, 2 + Math.floor((gameState.level - 1)));
   const pool = [...remaining];
-  const firstIdx = Math.floor(Math.random() * pool.length);
-  const first = pool.splice(firstIdx, 1)[0];
-
-  if (pool.length > 0) {
-    const secondIdx = Math.floor(Math.random() * pool.length);
-    const second = pool[secondIdx];
-    gameState.targetSequence = [first, second];
-  } else {
-    gameState.targetSequence = [first];
+  gameState.targetSequence = [];
+  for (let i = 0; i < targetCount && pool.length > 0; i++) {
+    const idx = Math.floor(Math.random() * pool.length);
+    gameState.targetSequence.push(pool.splice(idx, 1)[0]);
   }
   gameState.sequenceIndex = 0;
   gameState.objectiveTime = 0;
@@ -448,7 +444,7 @@ function resetGame() {
   gameState.lives = 3;
   gameState.elapsedTime = 0;
   gameState.objectiveTime = 0;
-  gameState.visibilityDuration = 8;
+  gameState.visibilityDuration = 5;
   gameState.visibilityTimer = gameState.visibilityDuration;
   gameState.recallDuration = 35;
   gameState.recallTimer = gameState.recallDuration;
@@ -636,7 +632,7 @@ function update(dt) {
     }
   } else if (gameState.phase === GAME_STATES.PLAYING) {
     // Gradually fade landmarks out into shadow after the observation period
-    gameState.landmarkAlpha = Math.max(0, gameState.landmarkAlpha - dt * 0.55);
+    gameState.landmarkAlpha = Math.max(0, gameState.landmarkAlpha - dt * 0.45);
     if (gameState.landmarkAlpha < 0.85) {
       gameState.objectiveTime += dt;
       gameState.recallTimer = Math.max(0, gameState.recallTimer - dt);
